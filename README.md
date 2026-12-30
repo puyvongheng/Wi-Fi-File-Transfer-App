@@ -1,8 +1,22 @@
+<p align="center">
+  <img src="windows/packaging/assets/koy_share.png" alt="KOY SHARE Logo" width="88" />
+</p>
+
 # KOY SHARE
 
 **Cross-Platform High-Speed Local-Network Messaging & File Sharing**
 
 KOY SHARE provides a Telegram-inspired device messaging and high-speed file-sharing experience over local Wi-Fi, mobile hotspot, and Ethernet — with **no internet, no cloud storage, no user accounts, and no manual IP entry**.
+
+## Demo Screenshots
+
+### Windows Desktop
+![KOY SHARE Windows Desktop Demo](docs/images/windows-desktop-demo.jpg)
+
+### Android Mobile
+<p align="center">
+  <img src="docs/images/android-chat-demo.jpg" alt="KOY SHARE Android Chat Demo" width="320" />
+</p>
 
 - **Windows Desktop (`windows/`)** — Python 3.11+, PySide6, asyncio, SQLite (WAL), zeroconf (mDNS) + UDP fallback, TLS 1.3 (`cryptography`), PyInstaller packaging.
 - **Android Native (`android/`)** — Kotlin, Jetpack Compose Material 3, Room, Android NSD + UDP fallback, Foreground Service, WorkManager, pure-Kotlin DER X.509 ECDSA P-256 + TLS 1.3.
