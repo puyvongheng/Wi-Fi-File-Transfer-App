@@ -8,6 +8,16 @@
 
 KOY SHARE provides a Telegram-inspired device messaging and high-speed file-sharing experience over local Wi-Fi, mobile hotspot, and Ethernet — with **no internet, no cloud storage, no user accounts, and no manual IP entry**.
 
+## Download
+
+| Platform | File | Size | Download |
+| --- | --- | --- | --- |
+| **Android** (API 26+) | `KOY-SHARE-release.apk` | ~11.4 MB | [Download APK](https://github.com/puyvongheng/Wi-Fi-File-Transfer-App/releases/download/v1.0.0/KOY-SHARE-release.apk) |
+| **Windows Installer** | `KOY-SHARE-Setup.exe` | ~115.9 MB | [Download Setup EXE](https://github.com/puyvongheng/Wi-Fi-File-Transfer-App/releases/download/v1.0.0/KOY-SHARE-Setup.exe) |
+| **Windows Portable** | `KOY-SHARE-Portable.exe` | ~70.1 MB | [Download Portable EXE](https://github.com/puyvongheng/Wi-Fi-File-Transfer-App/releases/download/v1.0.0/KOY-SHARE-Portable.exe) |
+
+Browse all versions on the [GitHub Releases page](https://github.com/puyvongheng/Wi-Fi-File-Transfer-App/releases).
+
 ## Demo Screenshots
 
 ### Windows Desktop
