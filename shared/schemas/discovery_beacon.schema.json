@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://koyshare.local/schemas/discovery_beacon.schema.json",
+  "title": "KOY SHARE Discovery Beacon",
+  "type": "object",
+  "required": ["v", "id", "name", "type", "os", "port", "fp"],
+  "properties": {
+    "v": { "type": "integer", "const": 1 },
+    "id": { "type": "string", "minLength": 4, "maxLength": 128 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "type": { "type": "string", "enum": ["desktop", "laptop", "phone", "tablet", "unknown"] },
+    "os": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "osv": { "type": "string", "maxLength": 64 },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "qport": { "type": "integer", "minimum": 0, "maximum": 65535 },
+    "fp": { "type": "string", "minLength": 8, "maxLength": 64 },
+    "caps": { "type": "array", "items": { "type": "string" } },
+    "storage_free_bytes": { "type": "integer", "minimum": 0 },
+    "storage_total_bytes": { "type": "integer", "minimum": 0 },
+    "ts": { "type": "integer", "minimum": 0 }
+  },
+  "additionalProperties": true
+}

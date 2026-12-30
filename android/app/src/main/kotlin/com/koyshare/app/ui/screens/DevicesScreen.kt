@@ -1,0 +1,795 @@
+package com.koyshare.app.ui.screens
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import com.koyshare.app.util.WifiStatusHelper
+import com.koyshare.app.util.appStrings
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Tablet
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.koyshare.app.ui.components.DeviceProfileDialog
+import com.koyshare.app.ui.theme.ChatBubbleOutEnd
+import com.koyshare.app.ui.theme.ChatBubbleOutStart
+import com.koyshare.app.ui.theme.ChatTopPillDark
+import com.koyshare.app.ui.theme.KoyBlue
+import com.koyshare.app.ui.theme.KoyDanger
+import com.koyshare.app.ui.theme.KoyOnline
+import com.koyshare.app.util.MediaHelper
+import com.koyshare.core.config.AvatarStore
+import com.koyshare.core.model.TrustStatus
+import com.koyshare.database.DeviceEntity
+import com.koyshare.database.DeviceGroupEntity
+import com.koyshare.database.DeviceLastMessage
+import com.koyshare.database.KoyShareRepository
+import com.koyshare.database.TransferEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun DevicesScreen(
+    devices: List<DeviceEntity>,
+    groups: List<DeviceGroupEntity>,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onDeviceClick: (DeviceEntity) -> Unit,
+    onGroupClick: (DeviceGroupEntity) -> Unit,
+    onCreateGroupClick: () -> Unit,
+    onBroadcastClick: () -> Unit,
+    onRenameDevice: (deviceId: String, newName: String) -> Unit = { _, _ -> },
+    onDeleteDevices: (deviceIds: List<String>) -> Unit = {},
+    onSetTrust: (deviceId: String, trust: TrustStatus) -> Unit = { _, _ -> },
+    onClearChat: (deviceId: String) -> Unit = {},
+    onEditGroup: (DeviceGroupEntity) -> Unit = {},
+    onDeleteGroup: (String) -> Unit = {},
+    onCreateGroupFromDevices: (List<String>) -> Unit = {},
+    avatarRevision: Long = 0L,
+    latestMessages: Map<String, DeviceLastMessage> = emptyMap(),
+    unreadDeviceCounts: Map<String, Int> = emptyMap(),
+    unreadGroupCounts: Map<String, Int> = emptyMap(),
+    transfers: List<TransferEntity> = emptyList(),
+    reachableAddresses: List<Pair<String, String>> = emptyList(),
+    onConnectRemotePeer: (String, Int, (Boolean, String) -> Unit) -> Unit = { _, _, _ -> },
+    isScanning: Boolean = false,
+    scanStatus: String = "",
+    onScanMissing: () -> Unit = onRefresh,
+    onPingDevice: (DeviceEntity, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
+) {
+    val context = LocalContext.current
+    val strings = appStrings()
+    var wifiInfo by remember { mutableStateOf(WifiStatusHelper.readCurrentWifiInfo(context)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            wifiInfo = WifiStatusHelper.readCurrentWifiInfo(context)
+            delay(3_000L)
+        }
+    }
+    val selfAvatarBmp by produceState<Bitmap?>(initialValue = null, avatarRevision) {
+        value = withContext(Dispatchers.IO) {
+            val f = AvatarStore.getSelfAvatarFile(context) ?: return@withContext null
+            try { BitmapFactory.decodeFile(f.absolutePath) } catch (_: Exception) { null }
+        }
+    }
+    val filtered = devices.filter {
+        searchQuery.isBlank() ||
+            it.deviceName.contains(searchQuery, ignoreCase = true) ||
+            it.operatingSystem.contains(searchQuery, ignoreCase = true)
+    }
+    val onlineCount = devices.count { it.connectionStatus == "online" }
+
+    var selectMode by remember { mutableStateOf(false) }
+    val selectedIds = remember { mutableStateListOf<String>() }
+    var actionDevice by remember { mutableStateOf<DeviceEntity?>(null) }
+    var profileDeviceId by remember { mutableStateOf<String?>(null) }
+    var showConnectOnlineDialog by remember { mutableStateOf(false) }
+    var onlineHostInput by remember { mutableStateOf("") }
+    var onlinePortInput by remember { mutableStateOf("47890") }
+    var renameTarget by remember { mutableStateOf<DeviceEntity?>(null) }
+    var renameInput by remember { mutableStateOf("") }
+    var actionGroup by remember { mutableStateOf<DeviceGroupEntity?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+        if (selectMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = {
+                    selectMode = false
+                    selectedIds.clear()
+                }) {
+                    Icon(Icons.Default.Close, contentDescription = "Cancel")
+                }
+                Text(
+                    "${selectedIds.size} selected",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = {
+                    selectedIds.clear()
+                    selectedIds.addAll(filtered.map { it.id })
+                }) {
+                    Icon(Icons.Default.SelectAll, contentDescription = "Select All")
+                }
+                IconButton(
+                    enabled = selectedIds.isNotEmpty(),
+                    onClick = {
+                        val ids = selectedIds.toList()
+                        selectMode = false
+                        selectedIds.clear()
+                        onCreateGroupFromDevices(ids)
+                    },
+                ) {
+                    Icon(Icons.Default.GroupAdd, contentDescription = "Create Group")
+                }
+                IconButton(
+                    enabled = selectedIds.isNotEmpty(),
+                    onClick = {
+                        val ids = selectedIds.toList()
+                        selectMode = false
+                        selectedIds.clear()
+                        onDeleteDevices(ids)
+                    },
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete Selected", tint = KoyDanger)
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (selfAvatarBmp != null) {
+                    Image(
+                        bitmap = selfAvatarBmp!!.asImageBitmap(),
+                        contentDescription = "My Profile",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(38.dp).clip(CircleShape),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("KOY SHARE", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        if (isScanning) strings.scanningLan
+                        else if (scanStatus.isNotBlank()) scanStatus
+                        else "$onlineCount ${strings.onlineOnLan}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isScanning) KoyBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { showConnectOnlineDialog = true }) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = "Add Contact by IP", tint = KoyBlue)
+                }
+                IconButton(onClick = { selectMode = true }) {
+                    Icon(Icons.Default.SelectAll, contentDescription = "Select Devices")
+                }
+                IconButton(onClick = onCreateGroupClick) {
+                    Icon(Icons.Default.GroupAdd, contentDescription = "Create Group")
+                }
+                IconButton(
+                    enabled = !isScanning,
+                    onClick = onScanMissing,
+                ) {
+                    if (isScanning) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = KoyBlue)
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = "Scan for Missing Devices", tint = KoyBlue)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // 2027 Glass Live Wi-Fi Standard & Speed Telemetry Pill (Wi-Fi 6 / Wi-Fi 5 / Mbps / GHz)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (wifiInfo.isWifi) KoyOnline.copy(alpha = 0.16f)
+                            else KoyBlue.copy(alpha = 0.16f),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.Wifi,
+                        contentDescription = null,
+                        tint = if (wifiInfo.isWifi) KoyOnline else KoyBlue,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        wifiInfo.summaryLine(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (reachableAddresses.isNotEmpty()) {
+                        Text(
+                            reachableAddresses.first().second,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (wifiInfo.standardLabel.contains("6") || wifiInfo.standardLabel.contains("7")) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = KoyOnline.copy(alpha = 0.18f),
+                    ) {
+                        Text(
+                            "ULTRA",
+                            color = KoyOnline,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(strings.searchDevices) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        // Broadcast "All Devices" card
+        Card(
+            modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { onBroadcastClick() }),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+        ) {
+            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Devices, contentDescription = null, tint = Color.White)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Send to All Online Devices", fontWeight = FontWeight.Bold)
+                    Text("$onlineCount device(s) ready", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        if (filtered.isEmpty() && groups.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "Scanning local Wi-Fi for KOY SHARE devices...",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (groups.isNotEmpty()) {
+                    item(key = "hdr_groups") {
+                        Text(
+                            "GROUPS  •  long-press to edit / delete",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                        )
+                    }
+                    items(groups, key = { "grp:${it.id}" }) { grp ->
+                        val memberIds = KoyShareRepository.parseMemberIds(grp.memberIdsJson).toSet()
+                        val onlineMembers = devices.count { it.id in memberIds && it.connectionStatus == "online" }
+                        val grpUnread = unreadGroupCounts[grp.id] ?: 0
+                        Card(
+                            modifier = Modifier.fillMaxWidth().combinedClickable(
+                                onClick = { onGroupClick(grp) },
+                                onLongClick = { actionGroup = grp },
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        ) {
+                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(ChatBubbleOutStart, ChatBubbleOutEnd))),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(grp.name, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${memberIds.size} members • $onlineMembers online",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (onlineMembers > 0) KoyOnline else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (grpUnread > 0) {
+                                    UnreadCountPill(grpUnread)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (filtered.isNotEmpty()) {
+                    item(key = "hdr_devices") {
+                        Text(
+                            "DEVICES  •  long-press for options",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+                        )
+                    }
+                    items(filtered, key = { it.id }) { dev ->
+                        val checked = dev.id in selectedIds
+                        DeviceRowCard(
+                            dev = dev,
+                            selectMode = selectMode,
+                            checked = checked,
+                            avatarRevision = avatarRevision,
+                            lastMsg = latestMessages[dev.id],
+                            unreadCount = unreadDeviceCounts[dev.id] ?: 0,
+                            onClick = {
+                                if (selectMode) {
+                                    if (checked) selectedIds.remove(dev.id) else selectedIds.add(dev.id)
+                                } else {
+                                    onDeviceClick(dev)
+                                }
+                            },
+                            onLongClick = { actionDevice = dev },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Long-press Device Actions Dialog
+    actionDevice?.let { dev ->
+        val trusted = dev.trustStatus == "trusted"
+        val blocked = dev.trustStatus == "blocked"
+        AlertDialog(
+            onDismissRequest = { actionDevice = null },
+            containerColor = ChatTopPillDark,
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
+            title = { Text(dev.deviceName, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ActionDialogRow("View Profile / Info") {
+                        profileDeviceId = dev.id
+                        actionDevice = null
+                    }
+                    ActionDialogRow("Ping Device (Test Latency)") {
+                        actionDevice = null
+                        android.widget.Toast.makeText(context, "${strings.pinging} ${dev.deviceName}", android.widget.Toast.LENGTH_SHORT).show()
+                        onPingDevice(dev) { _, msg ->
+                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    ActionDialogRow("Select Multiple") {
+                        selectMode = true
+                        if (dev.id !in selectedIds) selectedIds.add(dev.id)
+                        actionDevice = null
+                    }
+                    ActionDialogRow("Edit Name") {
+                        renameInput = dev.deviceName
+                        renameTarget = dev
+                        actionDevice = null
+                    }
+                    ActionDialogRow(if (trusted) "Untrust Device" else "Trust Device") {
+                        onSetTrust(dev.id, if (trusted) TrustStatus.UNKNOWN else TrustStatus.TRUSTED)
+                        actionDevice = null
+                    }
+                    ActionDialogRow(if (blocked) "Unblock Device" else "Block Device") {
+                        onSetTrust(dev.id, if (blocked) TrustStatus.UNKNOWN else TrustStatus.BLOCKED)
+                        actionDevice = null
+                    }
+                    ActionDialogRow("Clear Chat History") {
+                        onClearChat(dev.id)
+                        actionDevice = null
+                    }
+                    ActionDialogRow("Delete Device", color = KoyDanger) {
+                        onDeleteDevices(listOf(dev.id))
+                        actionDevice = null
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { actionDevice = null }) { Text("Close") } },
+        )
+    }
+
+    profileDeviceId?.let { pid ->
+        val pDev = devices.firstOrNull { it.id == pid }
+        if (pDev != null) {
+            val trusted = pDev.trustStatus == "trusted"
+            val blocked = pDev.trustStatus == "blocked"
+            DeviceProfileDialog(
+                device = pDev,
+                transfers = transfers,
+                avatarRevision = avatarRevision,
+                onDismiss = { profileDeviceId = null },
+                onPing = { cb -> onPingDevice(pDev, cb) },
+                onCall = { _ ->
+                    profileDeviceId = null
+                    onDeviceClick(pDev)
+                },
+                onTrustToggle = {
+                    onSetTrust(pDev.id, if (trusted) TrustStatus.UNKNOWN else TrustStatus.TRUSTED)
+                },
+                onBlockToggle = {
+                    onSetTrust(pDev.id, if (blocked) TrustStatus.UNKNOWN else TrustStatus.BLOCKED)
+                },
+                onRename = { newName -> onRenameDevice(pDev.id, newName) },
+                onOpenTransfer = { tr ->
+                    if (tr.localRootPath.isNotBlank()) {
+                        MediaHelper.openFileExternally(context, tr.localRootPath, tr.fileName)
+                    } else {
+                        profileDeviceId = null
+                        onDeviceClick(pDev)
+                    }
+                },
+            )
+        } else {
+            profileDeviceId = null
+        }
+    }
+
+    if (showConnectOnlineDialog) {
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        AlertDialog(
+            onDismissRequest = { showConnectOnlineDialog = false },
+            containerColor = ChatTopPillDark,
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
+            title = { Text("Add Contact by IP", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Enter the other device's Wi-Fi / LAN IP (e.g. 192.168.1.50) or Virtual VPN IP to add it directly to your contacts.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFA8B5C4),
+                    )
+                    if (reachableAddresses.isNotEmpty()) {
+                        reachableAddresses.take(3).forEach { (lbl, ep) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("This phone ($lbl)", style = MaterialTheme.typography.labelSmall, color = Color(0xFFA8B5C4))
+                                    Text(ep, fontWeight = FontWeight.SemiBold)
+                                }
+                                TextButton(onClick = {
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(ep))
+                                    android.widget.Toast.makeText(context, "Copied $ep", android.widget.Toast.LENGTH_SHORT).show()
+                                }) { Text("Copy") }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = onlineHostInput,
+                        onValueChange = { onlineHostInput = it },
+                        label = { Text("Device IP Address") },
+                        placeholder = { Text("e.g. 192.168.1.50 or 10.x.x.x") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = onlinePortInput,
+                        onValueChange = { onlinePortInput = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Port (default 47890)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = onlineHostInput.isNotBlank(),
+                    onClick = {
+                        val raw = onlineHostInput.trim()
+                        val port = if (raw.contains(":") && raw.count { it == ':' } == 1) {
+                            raw.substringAfterLast(":").toIntOrNull() ?: 47890
+                        } else {
+                            onlinePortInput.toIntOrNull() ?: 47890
+                        }
+                        val host = if (raw.contains(":") && raw.count { it == ':' } == 1) {
+                            raw.substringBeforeLast(":").trim()
+                        } else raw
+                        showConnectOnlineDialog = false
+                        onConnectRemotePeer(host, port.coerceIn(1, 65535)) { ok, msg ->
+                            val toastMsg = if (ok) msg else "$msg — make sure both devices are on the same Wi-Fi"
+                            android.widget.Toast.makeText(context, toastMsg, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    },
+                ) { Text("Connect & Add") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConnectOnlineDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    // Rename Device Dialog
+    renameTarget?.let { dev ->
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            containerColor = ChatTopPillDark,
+            titleContentColor = Color.White,
+            title = { Text("Edit Device Name", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = renameInput.isNotBlank(),
+                    onClick = {
+                        onRenameDevice(dev.id, renameInput.trim())
+                        renameTarget = null
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } },
+        )
+    }
+
+    // Long-press Group Actions Dialog
+    actionGroup?.let { grp ->
+        AlertDialog(
+            onDismissRequest = { actionGroup = null },
+            containerColor = ChatTopPillDark,
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
+            title = { Text(grp.name, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ActionDialogRow("Open Group") {
+                        onGroupClick(grp)
+                        actionGroup = null
+                    }
+                    ActionDialogRow("Edit Group") {
+                        onEditGroup(grp)
+                        actionGroup = null
+                    }
+                    ActionDialogRow("Delete Group", color = KoyDanger) {
+                        onDeleteGroup(grp.id)
+                        actionGroup = null
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { actionGroup = null }) { Text("Close") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ActionDialogRow(label: String, color: Color = Color.White, onClick: () -> Unit) {
+    Text(
+        text = label,
+        color = color,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .combinedClickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+    )
+}
+
+@Composable
+private fun UnreadCountPill(count: Int) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(KoyBlue)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(count.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DeviceRowCard(
+    dev: DeviceEntity,
+    selectMode: Boolean,
+    checked: Boolean,
+    avatarRevision: Long,
+    lastMsg: DeviceLastMessage?,
+    unreadCount: Int,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val online = dev.connectionStatus == "online"
+    val icon = when (dev.deviceType) {
+        "phone" -> Icons.Default.PhoneAndroid
+        "tablet" -> Icons.Default.Tablet
+        "laptop" -> Icons.Default.Laptop
+        else -> Icons.Default.Computer
+    }
+    val peerAvatarBmp by produceState<Bitmap?>(initialValue = null, dev.id, avatarRevision) {
+        value = withContext(Dispatchers.IO) {
+            val f = AvatarStore.getPeerAvatarFile(context, dev.id) ?: return@withContext null
+            try { BitmapFactory.decodeFile(f.absolutePath) } catch (_: Exception) { null }
+        }
+    }
+    val subtitle = if (lastMsg != null) {
+        when (lastMsg.messageType) {
+            "transfer" -> "📎 ${lastMsg.body}"
+            "call" -> "📞 ${lastMsg.body}"
+            else -> lastMsg.body.replace('\n', ' ')
+        }
+    } else {
+        "${if (online) "Online" else "Offline"} • ${dev.operatingSystem.replaceFirstChar { it.uppercase() }} ${dev.osVersion}".trim()
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selectMode) {
+                Checkbox(checked = checked, onCheckedChange = { onClick() })
+                Spacer(Modifier.width(4.dp))
+            }
+            Box {
+                Box(
+                    modifier = Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (peerAvatarBmp != null) {
+                        Image(
+                            bitmap = peerAvatarBmp!!.asImageBitmap(),
+                            contentDescription = dev.deviceName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                if (online) {
+                    Box(
+                        modifier = Modifier
+                            .size(13.dp)
+                            .align(Alignment.BottomEnd)
+                            .clip(CircleShape)
+                            .background(KoyOnline),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(dev.deviceName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (dev.trustStatus == "trusted") {
+                        Text("TRUSTED", color = KoyOnline, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    }
+                    if (lastMsg != null && lastMsg.createdAt > 0L) {
+                        Text(MediaHelper.formatTime(lastMsg.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (unreadCount > 0) {
+                        UnreadCountPill(unreadCount)
+                    }
+                }
+            }
+        }
+    }
+}

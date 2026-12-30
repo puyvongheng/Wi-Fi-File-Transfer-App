@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://koyshare.local/schemas/transfer_control.schema.json",
+  "title": "KOY SHARE Transfer Control Frame",
+  "type": "object",
+  "required": ["transfer_id"],
+  "properties": {
+    "transfer_id": { "type": "string", "minLength": 4, "maxLength": 128 },
+    "item_index": { "type": "integer", "minimum": 0 },
+    "offset": { "type": "integer", "minimum": 0 },
+    "size": { "type": "integer", "minimum": 0 },
+    "sha256": { "type": "string", "maxLength": 64 },
+    "status": { "type": "string", "maxLength": 32 },
+    "reason": { "type": "string", "maxLength": 512 },
+    "chunk_size": { "type": "integer", "minimum": 65536, "maximum": 4194304 },
+    "resume_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "received_bytes", "prefix_sha256"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "received_bytes": { "type": "integer", "minimum": 0 },
+          "prefix_sha256": { "type": "string", "maxLength": 64 },
+          "completed": { "type": "boolean" }
+        }
+      }
+    },
+    "items_completed": { "type": "integer", "minimum": 0 },
+    "bytes_transferred": { "type": "integer", "minimum": 0 }
+  },
+  "additionalProperties": true
+}

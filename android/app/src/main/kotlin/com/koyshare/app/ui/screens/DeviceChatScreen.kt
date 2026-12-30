@@ -1,0 +1,1376 @@
+package com.koyshare.app.ui.screens
+
+import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaPlayer
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallReceived
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.koyshare.app.MainViewModel
+import com.koyshare.app.ui.components.DeviceProfileDialog
+import com.koyshare.app.ui.components.ForwardPickerDialog
+import com.koyshare.app.ui.components.InAppMediaGalleryDialog
+import com.koyshare.app.ui.components.InlineAudioPlayerCard
+import com.koyshare.app.ui.components.InlineVoiceNoteCard
+import com.koyshare.app.ui.components.MediaGalleryItem
+import com.koyshare.app.ui.components.TransferFolderBrowserDialog
+import com.koyshare.app.ui.components.formatTransferStatsLine
+import com.koyshare.app.ui.theme.ChatBgDark
+import com.koyshare.app.ui.theme.ChatBubbleOutStart
+import com.koyshare.app.ui.theme.ChatCardBorderDark
+import com.koyshare.app.ui.theme.ChatCardDark
+import com.koyshare.app.ui.theme.ChatComposerPillDark
+import com.koyshare.app.ui.theme.ChatIconBoxDark
+import com.koyshare.app.ui.theme.ChatMutedDark
+import com.koyshare.app.ui.theme.ChatTopPillDark
+import com.koyshare.app.ui.theme.KoyBlue
+import com.koyshare.app.ui.theme.KoyCallGreen
+import com.koyshare.app.ui.theme.KoyDanger
+import com.koyshare.app.ui.theme.KoyFailedBg
+import com.koyshare.app.ui.theme.KoyFailedText
+import com.koyshare.app.ui.theme.KoyOnline
+import com.koyshare.app.ui.theme.KoySuccessBg
+import com.koyshare.app.ui.theme.KoySuccessText
+import com.koyshare.app.util.MediaHelper
+import com.koyshare.core.config.AvatarStore
+import com.koyshare.core.model.FormatUtils
+import com.koyshare.core.model.TrustStatus
+import com.koyshare.database.DeviceEntity
+import com.koyshare.database.MessageEntity
+import com.koyshare.database.TransferEntity
+import com.koyshare.database.TransferItemEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+
+private data class GalleryOpenRequest(val items: List<MediaGalleryItem>, val initialIndex: Int)
+
+private val WAVE_BARS = floatArrayOf(
+    0.20f, 0.45f, 0.25f, 0.70f, 0.55f, 0.92f, 0.40f, 0.85f, 0.60f, 1.0f,
+    0.72f, 0.45f, 0.80f, 0.35f, 0.58f, 0.90f, 0.48f, 0.72f, 0.30f, 0.65f,
+    0.42f, 0.88f, 0.52f, 0.34f, 0.75f, 0.40f, 0.26f, 0.50f, 0.22f, 0.30f,
+)
+
+@Composable
+fun DeviceChatScreen(
+    device: DeviceEntity,
+    viewModel: MainViewModel,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val messages by viewModel.observeMessages(device.id).collectAsState(initial = emptyList())
+    val allDevices by viewModel.devices.collectAsState()
+    val allGroups by viewModel.groups.collectAsState()
+    val transfers by viewModel.transfers.collectAsState()
+    var forwardTextTarget by remember { mutableStateOf<String?>(null) }
+    var forwardTransferTarget by remember { mutableStateOf<TransferEntity?>(null) }
+    val typingPeers by viewModel.typingPeers.collectAsState()
+    val isPeerTyping = device.id in typingPeers
+    val isRecordingVoice by viewModel.isRecordingVoice.collectAsState()
+    val avatarRevision by viewModel.avatarRevision.collectAsState()
+    val peerAvatarBmp by produceState<Bitmap?>(initialValue = null, device.id, avatarRevision) {
+        value = withContext(Dispatchers.IO) {
+            val f = AvatarStore.getPeerAvatarFile(context, device.id) ?: return@withContext null
+            try { BitmapFactory.decodeFile(f.absolutePath) } catch (_: Exception) { null }
+        }
+    }
+    val transfersMap = remember(transfers) { transfers.associateBy { it.transferId } }
+    val listState = rememberLazyListState()
+    var text by remember { mutableStateOf("") }
+    var galleryRequest by remember { mutableStateOf<GalleryOpenRequest?>(null) }
+    var browsingTransfer by remember { mutableStateOf<TransferEntity?>(null) }
+    var browsingItems by remember { mutableStateOf<List<TransferItemEntity>>(emptyList()) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var actionMsg by remember { mutableStateOf<MessageEntity?>(null) }
+    var editMsgTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    var editMsgInput by remember { mutableStateOf("") }
+    var deleteTransferTarget by remember { mutableStateOf<TransferEntity?>(null) }
+    val clipboard = LocalClipboardManager.current
+
+    LaunchedEffect(browsingTransfer) {
+        val bt = browsingTransfer
+        browsingItems = if (bt != null) viewModel.getTransferItems(bt.transferId) else emptyList()
+    }
+
+    val voicePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.startVoiceRecording()
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) viewModel.sendFilesToDevice(device, uris, isFolder = false)
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) viewModel.sendFilesToDevice(device, listOf(uri), isFolder = true)
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
+        }
+    }
+
+    LaunchedEffect(device.id, messages.size, device.connectionStatus) {
+        val hasUnseen = messages.any {
+            it.direction == "incoming" && it.messageType == "text" && it.status != "seen"
+        }
+        if (hasUnseen) {
+            viewModel.markChatSeen(device)
+        }
+    }
+
+    val online = device.connectionStatus == "online"
+    val isTrusted = device.trustStatus == "trusted"
+
+    var pendingCallMode by remember { mutableStateOf<String?>(null) }
+    val callPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val mode = pendingCallMode
+        pendingCallMode = null
+        val audioOk = grants[Manifest.permission.RECORD_AUDIO] == true
+        if (mode != null && audioOk) {
+            viewModel.startCall(device, mode)
+        } else if (mode != null) {
+            Toast.makeText(context, "Microphone permission is required for calls", Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun launchCall(mode: String) {
+        if (!online) {
+            Toast.makeText(context, "${device.deviceName} is offline", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingCallMode = mode
+        val perms = if (mode == "video") {
+            arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        } else {
+            arrayOf(Manifest.permission.RECORD_AUDIO)
+        }
+        callPermLauncher.launch(perms)
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = ChatBgDark,
+        contentColor = Color.White,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            // Top bar matching Reference Image 1
+            Surface(color = ChatTopPillDark, shadowElevation = 2.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showProfileDialog = true }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (peerAvatarBmp != null) {
+                            Image(
+                                bitmap = peerAvatarBmp!!.asImageBitmap(),
+                                contentDescription = device.deviceName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(34.dp).clip(CircleShape),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (device.deviceType in listOf("phone", "tablet")) Icons.Default.PhoneAndroid else Icons.Default.Computer,
+                                contentDescription = null,
+                                tint = ChatMutedDark,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = device.deviceName,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (online) KoyOnline else ChatMutedDark),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = if (isPeerTyping) "typing..." else "${if (online) "Online" else "Offline"} • ${device.trustStatus.replaceFirstChar { it.uppercase() }}",
+                                    color = if (isPeerTyping) KoyBlue else if (online) KoyOnline else ChatMutedDark,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isPeerTyping) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                        }
+                    }
+
+                    IconButton(onClick = { launchCall("audio") }, enabled = online) {
+                        Icon(
+                            imageVector = Icons.Default.Call,
+                            contentDescription = "Voice Call",
+                            tint = if (online) KoyBlue else ChatMutedDark,
+                        )
+                    }
+                    IconButton(onClick = { launchCall("video") }, enabled = online) {
+                        Icon(
+                            imageVector = Icons.Default.Videocam,
+                            contentDescription = "Video Call",
+                            tint = if (online) KoyCallGreen else ChatMutedDark,
+                        )
+                    }
+
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More", tint = Color.White)
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            containerColor = ChatCardDark,
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("View Profile / Info", color = Color.White) },
+                                onClick = {
+                                    menuExpanded = false
+                                    showProfileDialog = true
+                                },
+                            )
+                            if (online) {
+                                DropdownMenuItem(
+                                    text = { Text("Share Screen", color = Color.White) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        launchCall("screen")
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(if (isTrusted) "Untrust Device" else "Trust Device", color = Color.White) },
+                                onClick = {
+                                    menuExpanded = false
+                                    viewModel.setTrust(device.id, if (isTrusted) TrustStatus.UNKNOWN else TrustStatus.TRUSTED)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Block Device", color = KoyDanger) },
+                                onClick = {
+                                    menuExpanded = false
+                                    viewModel.setTrust(device.id, TrustStatus.BLOCKED)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Messages timeline
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(messages, key = { it.id }) { msg ->
+                    val isOut = msg.direction == "outgoing"
+                    val tr = if (msg.messageType == "transfer") transfersMap[msg.transferId] else null
+
+                    when {
+                        msg.messageType == "call" -> {
+                            CallHistoryPill(body = msg.body)
+                        }
+                        tr != null && !tr.isFolder && tr.itemCount == 1 && MediaHelper.isVoiceNoteFile(tr.fileName) -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (isOut) Arrangement.End else Arrangement.Start,
+                            ) {
+                                InlineVoiceNoteCard(
+                                    transfer = tr,
+                                    isOutgoing = isOut,
+                                    timeLabel = MediaHelper.formatTime(msg.createdAt),
+                                    onRetry = { viewModel.retryTransfer(tr.transferId) },
+                                )
+                            }
+                        }
+                        tr != null && !tr.isFolder && tr.itemCount == 1 && MediaHelper.isAudioFile(tr.fileName) -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (isOut) Arrangement.End else Arrangement.Start,
+                            ) {
+                                InlineAudioPlayerCard(
+                                    transfer = tr,
+                                    isOutgoing = isOut,
+                                    timeLabel = MediaHelper.formatTime(msg.createdAt),
+                                    onOpenExternal = {
+                                        if (tr.localRootPath.isNotBlank()) {
+                                            MediaHelper.openFileExternally(context, tr.localRootPath, tr.fileName)
+                                        }
+                                    },
+                                    onRetry = { viewModel.retryTransfer(tr.transferId) },
+                                )
+                            }
+                        }
+                        tr != null -> {
+                            val albumItems by produceState<List<TransferItemEntity>>(
+                                initialValue = emptyList(),
+                                tr.transferId,
+                                tr.status,
+                                tr.itemCount,
+                            ) {
+                                value = if ((tr.isFolder || tr.itemCount > 1) && (tr.status == "completed" || isOut)) {
+                                    viewModel.getTransferItems(tr.transferId)
+                                } else {
+                                    emptyList()
+                                }
+                            }
+                            val mediaGalleryItems = remember(tr.localRootPath, tr.fileName, tr.status, albumItems) {
+                                val list = mutableListOf<MediaGalleryItem>()
+                                if (tr.status == "completed" || isOut) {
+                                    if (albumItems.isNotEmpty()) {
+                                        albumItems.forEach { it ->
+                                            val name = it.relativePath.substringAfterLast('/')
+                                            if (it.localPath.isNotBlank() && MediaHelper.isMediaFile(name)) {
+                                                list.add(
+                                                    MediaGalleryItem(
+                                                        pathOrUri = it.localPath,
+                                                        fileName = name,
+                                                        isVideo = MediaHelper.isVideoFile(name),
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    } else if (!tr.isFolder && tr.localRootPath.isNotBlank() && MediaHelper.isMediaFile(tr.fileName)) {
+                                        list.add(
+                                            MediaGalleryItem(
+                                                pathOrUri = tr.localRootPath,
+                                                fileName = tr.fileName,
+                                                isVideo = MediaHelper.isVideoFile(tr.fileName),
+                                            ),
+                                        )
+                                    }
+                                }
+                                list
+                            }
+
+                            if (mediaGalleryItems.isNotEmpty()) {
+                                TelegramMediaAlbumBubble(
+                                    transfer = tr,
+                                    mediaItems = mediaGalleryItems,
+                                    isOutgoing = isOut,
+                                    hasExtraFiles = tr.isFolder || tr.itemCount > mediaGalleryItems.size || mediaGalleryItems.size > 5,
+                                    onOpenMedia = { idx ->
+                                        galleryRequest = GalleryOpenRequest(mediaGalleryItems, idx)
+                                    },
+                                    onBrowseAll = { browsingTransfer = tr },
+                                    onRetry = { viewModel.retryTransfer(tr.transferId) },
+                                    onPause = { viewModel.pauseTransfer(tr.transferId) },
+                                    onResume = { viewModel.resumeTransfer(tr.transferId) },
+                                    onCancel = { viewModel.cancelTransfer(tr.transferId) },
+                                    onLongClick = { deleteTransferTarget = tr },
+                                )
+                            } else {
+                                SlateFileTransferCard(
+                                    transfer = tr,
+                                    isOutgoing = isOut,
+                                    onOpen = {
+                                        when {
+                                            tr.isFolder || tr.itemCount > 1 -> browsingTransfer = tr
+                                            tr.localRootPath.isNotBlank() && MediaHelper.isMediaFile(tr.fileName) ->
+                                                galleryRequest = GalleryOpenRequest(
+                                                    listOf(
+                                                        MediaGalleryItem(
+                                                            tr.localRootPath,
+                                                            tr.fileName,
+                                                            MediaHelper.isVideoFile(tr.fileName),
+                                                        ),
+                                                    ),
+                                                    0,
+                                                )
+                                            tr.localRootPath.isNotBlank() ->
+                                                MediaHelper.openFileExternally(context, tr.localRootPath, tr.fileName)
+                                            else -> Toast.makeText(
+                                                context,
+                                                "Saved in ${viewModel.downloadLocation.value}",
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    },
+                                    onRetry = { viewModel.retryTransfer(tr.transferId) },
+                                    onPause = { viewModel.pauseTransfer(tr.transferId) },
+                                    onResume = { viewModel.resumeTransfer(tr.transferId) },
+                                    onCancel = { viewModel.cancelTransfer(tr.transferId) },
+                                    onLongClick = { deleteTransferTarget = tr },
+                                )
+                            }
+                        }
+                        else -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (isOut) Arrangement.End else Arrangement.Start,
+                            ) {
+                                SlateTextBubble(
+                                    body = msg.body,
+                                    isOutgoing = isOut,
+                                    timeLabel = MediaHelper.formatTime(msg.createdAt),
+                                    status = msg.status,
+                                    onLongClick = { actionMsg = msg },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom composer bar matching Reference Image 1
+            Surface(color = ChatTopPillDark) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Default.AttachFile, contentDescription = "Attach File", tint = ChatMutedDark)
+                    }
+                    IconButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = "Send Folder", tint = ChatMutedDark)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(ChatComposerPillDark)
+                            .border(1.dp, ChatCardBorderDark, RoundedCornerShape(24.dp))
+                            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f).padding(vertical = 7.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (text.isEmpty()) {
+                                Text(
+                                    if (isRecordingVoice) "Recording voice..." else "Message...",
+                                    color = if (isRecordingVoice) KoyDanger else ChatMutedDark,
+                                    fontSize = 14.sp,
+                                )
+                            }
+                            BasicTextField(
+                                value = text,
+                                onValueChange = { next ->
+                                    text = next
+                                    viewModel.sendTyping(device, next.isNotBlank())
+                                },
+                                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                                cursorBrush = SolidColor(KoyBlue),
+                                maxLines = 4,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (isRecordingVoice) viewModel.stopAndSendVoiceToDevice(device)
+                                else voicePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isRecordingVoice) Icons.Default.Stop else Icons.Default.Mic,
+                                contentDescription = if (isRecordingVoice) "Stop & Send Voice" else "Voice Note",
+                                tint = if (isRecordingVoice) KoyDanger else ChatMutedDark,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(KoyBlue)
+                            .clickable {
+                                if (text.isNotBlank()) {
+                                    viewModel.sendText(device, text)
+                                    text = ""
+                                } else {
+                                    filePicker.launch(arrayOf("image/*", "video/*"))
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (text.isNotBlank()) Icons.AutoMirrored.Filled.Send else Icons.Default.Image,
+                            contentDescription = "Send",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    browsingTransfer?.let { bt ->
+        TransferFolderBrowserDialog(
+            transferTitle = bt.fileName,
+            items = browsingItems,
+            onPreviewImage = { pathOrUri, name ->
+                galleryRequest = GalleryOpenRequest(listOf(MediaGalleryItem(pathOrUri, name, false)), 0)
+            },
+            onPreviewVideo = { pathOrUri, name ->
+                galleryRequest = GalleryOpenRequest(listOf(MediaGalleryItem(pathOrUri, name, true)), 0)
+            },
+            onDismiss = { browsingTransfer = null },
+        )
+    }
+
+    actionMsg?.let { m ->
+        AlertDialog(
+            onDismissRequest = { actionMsg = null },
+            containerColor = ChatTopPillDark,
+            titleContentColor = Color.White,
+            title = { Text("Message", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(
+                        "Copy Text",
+                        color = Color.White,
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            clipboard.setText(AnnotatedString(m.body))
+                            actionMsg = null
+                        }.padding(vertical = 10.dp),
+                    )
+                    Text(
+                        "Forward...",
+                        color = KoyBlue,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            forwardTextTarget = m.body
+                            actionMsg = null
+                        }.padding(vertical = 10.dp),
+                    )
+                    if (m.direction == "outgoing") {
+                        Text(
+                            "Edit Message",
+                            color = Color.White,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                editMsgInput = m.body
+                                editMsgTarget = m
+                                actionMsg = null
+                            }.padding(vertical = 10.dp),
+                        )
+                    }
+                    Text(
+                        "Delete for me",
+                        color = KoyDanger,
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            viewModel.deleteMessage(m.id)
+                            actionMsg = null
+                        }.padding(vertical = 10.dp),
+                    )
+                    Text(
+                        "Delete for me & ${device.deviceName}",
+                        color = KoyDanger,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            viewModel.deleteMessageForEveryone(device, m.id)
+                            actionMsg = null
+                        }.padding(vertical = 10.dp),
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { actionMsg = null }) { Text("Close") } },
+        )
+    }
+
+    editMsgTarget?.let { m ->
+        AlertDialog(
+            onDismissRequest = { editMsgTarget = null },
+            containerColor = ChatTopPillDark,
+            titleContentColor = Color.White,
+            title = { Text("Edit Message", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = editMsgInput,
+                    onValueChange = { editMsgInput = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 4,
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = editMsgInput.isNotBlank(),
+                    onClick = {
+                        viewModel.editMessage(m.id, editMsgInput.trim())
+                        editMsgTarget = null
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { editMsgTarget = null }) { Text("Cancel") } },
+        )
+    }
+
+    deleteTransferTarget?.let { tr ->
+        val canForward = tr.status == "completed" || tr.direction == "outgoing"
+        AlertDialog(
+            onDismissRequest = { deleteTransferTarget = null },
+            containerColor = ChatTopPillDark,
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
+            title = { Text(tr.fileName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column {
+                    if (canForward) {
+                        Text(
+                            "Forward...",
+                            color = KoyBlue,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                forwardTransferTarget = tr
+                                deleteTransferTarget = null
+                            }.padding(vertical = 10.dp),
+                        )
+                    }
+                    Text(
+                        "Delete from Chat",
+                        color = KoyDanger,
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            viewModel.deleteTransfer(tr.transferId)
+                            deleteTransferTarget = null
+                        }.padding(vertical = 10.dp),
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { deleteTransferTarget = null }) { Text("Close") } },
+        )
+    }
+
+    forwardTextTarget?.let { msgText ->
+        ForwardPickerDialog(
+            previewTitle = "Forward Message",
+            previewSubtitle = msgText,
+            devices = allDevices,
+            groups = allGroups,
+            onDismiss = { forwardTextTarget = null },
+            onConfirm = { toAll, chosenGroups, chosenDevices ->
+                viewModel.forwardTextToTargets(msgText, chosenDevices, chosenGroups, toAll)
+                forwardTextTarget = null
+                Toast.makeText(context, "Message forwarded", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    forwardTransferTarget?.let { tr ->
+        val kind = if (tr.isFolder) "Folder" else if (tr.itemCount > 1) "Files" else "File"
+        ForwardPickerDialog(
+            previewTitle = "Forward $kind: ${tr.fileName}",
+            previewSubtitle = "${tr.itemCount} item(s) • ${FormatUtils.formatBytes(tr.fileSize)}",
+            devices = allDevices,
+            groups = allGroups,
+            onDismiss = { forwardTransferTarget = null },
+            onConfirm = { toAll, chosenGroups, chosenDevices ->
+                viewModel.forwardTransferToTargets(tr.transferId, chosenDevices, chosenGroups, toAll)
+                forwardTransferTarget = null
+                Toast.makeText(context, "Forwarding ${tr.fileName}...", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    if (showProfileDialog) {
+        DeviceProfileDialog(
+            device = device,
+            transfers = transfers,
+            avatarRevision = avatarRevision,
+            onDismiss = { showProfileDialog = false },
+            onCall = { mode -> launchCall(mode) },
+            onTrustToggle = {
+                viewModel.setTrust(device.id, if (isTrusted) TrustStatus.UNKNOWN else TrustStatus.TRUSTED)
+            },
+            onBlockToggle = {
+                val blocked = device.trustStatus == "blocked"
+                viewModel.setTrust(device.id, if (blocked) TrustStatus.UNKNOWN else TrustStatus.BLOCKED)
+            },
+            onRename = { newName -> viewModel.renameDevice(device.id, newName) },
+            onOpenTransfer = { tr ->
+                showProfileDialog = false
+                when {
+                    tr.isFolder || tr.itemCount > 1 -> browsingTransfer = tr
+                    tr.localRootPath.isNotBlank() && MediaHelper.isMediaFile(tr.fileName) ->
+                        galleryRequest = GalleryOpenRequest(
+                            listOf(MediaGalleryItem(tr.localRootPath, tr.fileName, MediaHelper.isVideoFile(tr.fileName))),
+                            0,
+                        )
+                    tr.localRootPath.isNotBlank() ->
+                        MediaHelper.openFileExternally(context, tr.localRootPath, tr.fileName)
+                    else -> Toast.makeText(
+                        context,
+                        "Saved in ${viewModel.downloadLocation.value}",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+        )
+    }
+
+    galleryRequest?.let { req ->
+        InAppMediaGalleryDialog(
+            items = req.items,
+            initialIndex = req.initialIndex,
+            onDismiss = { galleryRequest = null },
+            onOpenExternal = { item -> MediaHelper.openFileExternally(context, item.pathOrUri, item.fileName) },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TelegramMediaAlbumBubble(
+    transfer: TransferEntity,
+    mediaItems: List<MediaGalleryItem>,
+    isOutgoing: Boolean,
+    hasExtraFiles: Boolean,
+    onOpenMedia: (Int) -> Unit,
+    onBrowseAll: () -> Unit,
+    onRetry: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onCancel: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val count = mediaItems.size
+    val gap = 2.dp
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = { onOpenMedia(0) },
+                onLongClick = onLongClick,
+            ),
+        shape = RoundedCornerShape(16.dp),
+        color = ChatCardDark,
+        border = BorderStroke(1.dp, ChatCardBorderDark),
+    ) {
+        Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp)),
+                verticalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                when (count) {
+                    1 -> {
+                        MediaMosaicTile(
+                            item = mediaItems[0],
+                            modifier = Modifier.fillMaxWidth().height(210.dp),
+                            onClick = { onOpenMedia(0) },
+                        )
+                    }
+                    2 -> {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            MediaMosaicTile(mediaItems[0], Modifier.weight(1f).height(165.dp), onClick = { onOpenMedia(0) })
+                            MediaMosaicTile(mediaItems[1], Modifier.weight(1f).height(165.dp), onClick = { onOpenMedia(1) })
+                        }
+                    }
+                    3 -> {
+                        MediaMosaicTile(mediaItems[0], Modifier.fillMaxWidth().height(165.dp), onClick = { onOpenMedia(0) })
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            MediaMosaicTile(mediaItems[1], Modifier.weight(1f).height(120.dp), onClick = { onOpenMedia(1) })
+                            MediaMosaicTile(mediaItems[2], Modifier.weight(1f).height(120.dp), onClick = { onOpenMedia(2) })
+                        }
+                    }
+                    4 -> {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            MediaMosaicTile(mediaItems[0], Modifier.weight(1f).height(130.dp), onClick = { onOpenMedia(0) })
+                            MediaMosaicTile(mediaItems[1], Modifier.weight(1f).height(130.dp), onClick = { onOpenMedia(1) })
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            MediaMosaicTile(mediaItems[2], Modifier.weight(1f).height(130.dp), onClick = { onOpenMedia(2) })
+                            MediaMosaicTile(mediaItems[3], Modifier.weight(1f).height(130.dp), onClick = { onOpenMedia(3) })
+                        }
+                    }
+                    5 -> {
+                        // Exact 2 + 3 Telegram album layout
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            MediaMosaicTile(mediaItems[0], Modifier.weight(1f).height(145.dp), onClick = { onOpenMedia(0) })
+                            MediaMosaicTile(mediaItems[1], Modifier.weight(1f).height(145.dp), onClick = { onOpenMedia(1) })
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            MediaMosaicTile(mediaItems[2], Modifier.weight(1f).height(115.dp), onClick = { onOpenMedia(2) })
+                            MediaMosaicTile(mediaItems[3], Modifier.weight(1f).height(115.dp), onClick = { onOpenMedia(3) })
+                            MediaMosaicTile(mediaItems[4], Modifier.weight(1f).height(115.dp), onClick = { onOpenMedia(4) })
+                        }
+                    }
+                    else -> {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            MediaMosaicTile(mediaItems[0], Modifier.weight(1f).height(132.dp), onClick = { onOpenMedia(0) })
+                            MediaMosaicTile(mediaItems[1], Modifier.weight(1f).height(132.dp), onClick = { onOpenMedia(1) })
+                            MediaMosaicTile(mediaItems[2], Modifier.weight(1f).height(132.dp), onClick = { onOpenMedia(2) })
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            MediaMosaicTile(mediaItems[3], Modifier.weight(1f).height(110.dp), onClick = { onOpenMedia(3) })
+                            MediaMosaicTile(mediaItems[4], Modifier.weight(1f).height(110.dp), onClick = { onOpenMedia(4) })
+                            MediaMosaicTile(
+                                item = mediaItems[5],
+                                modifier = Modifier.weight(1f).height(110.dp),
+                                overflowCount = (count - 6).coerceAtLeast(0),
+                                onClick = { onOpenMedia(5) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (count == 1) transfer.fileName else "$count media items",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = formatTransferStatsLine(transfer),
+                        color = ChatMutedDark,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (hasExtraFiles) {
+                    TextButton(onClick = onBrowseAll, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                        Text("Browse all", color = Color(0xFF7DD3FC), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            if (transfer.status !in listOf("completed", "failed", "rejected", "cancelled")) {
+                LinearProgressIndicator(
+                    progress = { (transfer.progress / 100.0).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = KoyBlue,
+                    trackColor = ChatIconBoxDark,
+                )
+                Row(modifier = Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (transfer.status == "transferring") {
+                        TextButton(onClick = onPause, contentPadding = PaddingValues(0.dp)) { Text("Pause", color = Color.White, fontSize = 11.sp) }
+                    } else if (transfer.status == "paused") {
+                        TextButton(onClick = onResume, contentPadding = PaddingValues(0.dp)) { Text("Resume", color = Color.White, fontSize = 11.sp) }
+                    }
+                    TextButton(onClick = onCancel, contentPadding = PaddingValues(0.dp)) { Text("Cancel", color = KoyFailedText, fontSize = 11.sp) }
+                }
+            } else if (transfer.status in listOf("failed", "rejected", "cancelled") && isOutgoing) {
+                TextButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                    Text("Retry", color = Color(0xFF7DD3FC), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaMosaicTile(
+    item: MediaGalleryItem,
+    modifier: Modifier,
+    overflowCount: Int = 0,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val thumb by produceState<Bitmap?>(initialValue = null, item.pathOrUri) {
+        value = MediaHelper.loadThumbnailBitmap(context, item.pathOrUri, item.fileName, 480)
+    }
+    val durationMs by produceState(initialValue = 0L, item.pathOrUri, item.isVideo) {
+        value = if (item.isVideo) MediaHelper.loadVideoDurationMs(context, item.pathOrUri) else 0L
+    }
+    val isGif = MediaHelper.isGifFile(item.fileName)
+
+    Box(
+        modifier = modifier
+            .background(ChatIconBoxDark)
+            .clickable { onClick() },
+    ) {
+        if (thumb != null) {
+            Image(
+                bitmap = thumb!!.asImageBitmap(),
+                contentDescription = item.fileName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        val pill = when {
+            isGif -> "GIF"
+            item.isVideo && durationMs > 0L -> MediaHelper.formatVideoDuration(durationMs)
+            item.isVideo -> "VIDEO"
+            else -> ""
+        }
+        if (pill.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(pill, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (overflowCount > 0) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.56f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("+$overflowCount", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+        } else if (item.isVideo) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.58f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = "Play video", tint = Color.White, modifier = Modifier.size(26.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SlateFileTransferCard(
+    transfer: TransferEntity,
+    isOutgoing: Boolean,
+    onOpen: () -> Unit,
+    onRetry: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onCancel: () -> Unit,
+    onLongClick: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val canOpen = (transfer.localRootPath.isNotBlank() || transfer.isFolder || transfer.itemCount > 1) &&
+        (transfer.status == "completed" || isOutgoing)
+    val isImage = MediaHelper.isImageFile(transfer.fileName) && !transfer.isFolder
+    val isApk = MediaHelper.isApkFile(transfer.fileName) && !transfer.isFolder
+    val isPdf = MediaHelper.isPdfFile(transfer.fileName) && !transfer.isFolder
+    val ext = if (transfer.isFolder) "DIR" else MediaHelper.extensionOf(transfer.fileName).uppercase().ifBlank { "FILE" }
+
+    val thumb by produceState<Bitmap?>(null, transfer.localRootPath, transfer.status) {
+        value = if (canOpen && (isImage || isApk || isPdf)) {
+            MediaHelper.loadThumbnailBitmap(context, transfer.localRootPath, transfer.fileName, 256)
+        } else null
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = { if (canOpen) onOpen() },
+                onLongClick = onLongClick,
+            ),
+        shape = RoundedCornerShape(16.dp),
+        color = ChatCardDark,
+        border = BorderStroke(1.dp, ChatCardBorderDark),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Left thumbnail or icon box
+            if (thumb != null) {
+                Image(
+                    bitmap = thumb!!.asImageBitmap(),
+                    contentDescription = transfer.fileName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(54.dp).clip(RoundedCornerShape(12.dp)),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ChatIconBoxDark),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        transfer.isFolder -> Icon(Icons.Default.Folder, contentDescription = null, tint = ChatMutedDark, modifier = Modifier.size(28.dp))
+                        isImage -> Icon(Icons.Default.Image, contentDescription = null, tint = ChatMutedDark, modifier = Modifier.size(28.dp))
+                        ext == "APK" -> Text("APK", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        else -> Icon(Icons.Default.Description, contentDescription = null, tint = ChatMutedDark, modifier = Modifier.size(26.dp))
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = transfer.fileName,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = formatTransferStatsLine(transfer),
+                    color = ChatMutedDark,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(6.dp))
+
+                when (transfer.status) {
+                    "completed" -> {
+                        StatusPill("Completed", KoySuccessBg, KoySuccessText)
+                    }
+                    "failed", "rejected", "cancelled" -> {
+                        StatusPill(
+                            transfer.status.replaceFirstChar { it.uppercase() },
+                            KoyFailedBg,
+                            KoyFailedText,
+                        )
+                        if (transfer.errorMessage.isNotBlank()) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(transfer.errorMessage, color = KoyFailedText.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 2)
+                        }
+                    }
+                    else -> {
+                        LinearProgressIndicator(
+                            progress = { (transfer.progress / 100.0).toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                            color = KoyBlue,
+                            trackColor = ChatIconBoxDark,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (transfer.status == "transferring") {
+                                TextButton(onClick = onPause, contentPadding = PaddingValues(0.dp)) { Text("Pause", color = Color.White, fontSize = 11.sp) }
+                            } else if (transfer.status == "paused") {
+                                TextButton(onClick = onResume, contentPadding = PaddingValues(0.dp)) { Text("Resume", color = Color.White, fontSize = 11.sp) }
+                            }
+                            TextButton(onClick = onCancel, contentPadding = PaddingValues(0.dp)) { Text("Cancel", color = KoyFailedText, fontSize = 11.sp) }
+                        }
+                    }
+                }
+            }
+
+            if (transfer.status in listOf("failed", "rejected", "cancelled") && isOutgoing) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, ChatCardBorderDark, RoundedCornerShape(10.dp))
+                        .background(ChatIconBoxDark.copy(alpha = 0.5f))
+                        .clickable { onRetry() }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text("Retry", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusPill(label: String, bg: Color, fg: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+    ) {
+        Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun CallHistoryPill(body: String) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = ChatCardDark,
+        border = BorderStroke(1.dp, ChatCardBorderDark),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.CallReceived, contentDescription = null, tint = KoyOnline, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(body, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun VoiceNoteWaveformCard(
+    transfer: TransferEntity,
+    onRetry: () -> Unit,
+) {
+    val context = LocalContext.current
+    var playing by remember { mutableStateOf(false) }
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    DisposableEffect(transfer.transferId) {
+        onDispose {
+            try {
+                player?.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    val approxSec = ((transfer.fileSize - 44L).coerceAtLeast(0L) / 32000L).toInt()
+    val durLabel = "%d:%02d".format(approxSec / 60, approxSec % 60)
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = ChatCardDark,
+        border = BorderStroke(1.dp, ChatCardBorderDark),
+    ) {
+        Row(
+            modifier = Modifier
+                .widthIn(min = 240.dp, max = 300.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = {
+                    if (transfer.status == "failed") {
+                        onRetry()
+                        return@IconButton
+                    }
+                    if (playing) {
+                        player?.stop()
+                        player?.release()
+                        player = null
+                        playing = false
+                    } else {
+                        val uri = MediaHelper.resolveViewUri(context, transfer.localRootPath) ?: return@IconButton
+                        try {
+                            player = MediaPlayer.create(context, uri)?.apply {
+                                setOnCompletionListener {
+                                    it.release()
+                                    player = null
+                                    playing = false
+                                }
+                                start()
+                            }
+                            playing = player != null
+                        } catch (_: Exception) {
+                        }
+                    }
+                },
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    imageVector = if (playing) Icons.Default.Stop else Icons.Default.PlayArrow,
+                    contentDescription = if (playing) "Stop" else "Play",
+                    tint = Color.White,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Canvas(modifier = Modifier.weight(1f).height(26.dp)) {
+                val barCount = WAVE_BARS.size
+                val slot = size.width / barCount
+                val barW = (slot * 0.55f).coerceAtLeast(2f)
+                WAVE_BARS.forEachIndexed { idx, amp ->
+                    val bh = (size.height * amp).coerceAtLeast(4f)
+                    val x = idx * slot
+                    val y = (size.height - bh) / 2f
+                    drawRoundRect(
+                        color = if (idx < barCount / 2) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.35f),
+                        topLeft = Offset(x, y),
+                        size = Size(barW, bh),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f),
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(durLabel, color = ChatMutedDark, fontSize = 12.sp)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SlateTextBubble(
+    body: String,
+    isOutgoing: Boolean,
+    timeLabel: String,
+    status: String = "delivered",
+    onLongClick: () -> Unit = {},
+) {
+    val shape = RoundedCornerShape(14.dp, 14.dp, if (isOutgoing) 4.dp else 14.dp, if (isOutgoing) 14.dp else 4.dp)
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 280.dp)
+            .combinedClickable(onClick = {}, onLongClick = onLongClick),
+        shape = shape,
+        color = if (isOutgoing) ChatBubbleOutStart else ChatCardDark,
+        border = if (isOutgoing) null else BorderStroke(1.dp, ChatCardBorderDark),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(body, color = Color.White, fontSize = 14.sp)
+            Row(modifier = Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(timeLabel, color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
+                if (isOutgoing) {
+                    when (status) {
+                        "pending" -> {
+                            Icon(
+                                Icons.Default.Schedule,
+                                contentDescription = "Pending",
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text("Pending", color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
+                        }
+                        "seen" -> {
+                            Icon(
+                                Icons.Default.DoneAll,
+                                contentDescription = "Seen",
+                                tint = Color(0xFF7DD3FC),
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text("Seen", color = Color(0xFF7DD3FC), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        else -> {
+                            Icon(
+                                Icons.Default.Done,
+                                contentDescription = "Delivered",
+                                tint = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

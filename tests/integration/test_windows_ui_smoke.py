@@ -1,0 +1,426 @@
+"""Headless Qt smoke test verifying MainWindow, themes, navigation, and device/transfer rendering."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+def test_windows_ui_headless_smoke(tmp_path: Path) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    from windows.app.config import AppConfig
+    from windows.app.controller import KoyShareController
+    from windows.database.models import Device, Transfer, now_ms
+    from windows.ui.main_window import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    cfg = AppConfig.load(tmp_path / "ui_data")
+    cfg.download_dir = str(tmp_path / "ui_downloads")
+    controller = KoyShareController(cfg, start_network=False)
+    window = MainWindow(controller)
+
+    try:
+        # Insert a real DB device and transfer row to exercise rendering
+        dev = Device(
+            id="ui-dev-001",
+            device_name="Pixel 9 Pro",
+            device_type="phone",
+            operating_system="android",
+            os_version="15",
+            network_address="192.168.1.42",
+            port=47890,
+            public_identity="e" * 64,
+            last_seen=now_ms(),
+            connection_status="online",
+            trust_status="trusted",
+            storage_free_bytes=64 * 1024**3,
+            storage_total_bytes=128 * 1024**3,
+        )
+        controller.repo.upsert_device(dev, preserve_trust=False)
+        tr = Transfer(
+            transfer_id="ui-tr-001",
+            file_name="project.zip",
+            file_size=100 * 1024 * 1024,
+            transferred_bytes=72 * 1024 * 1024,
+            progress=72.0,
+            speed=85 * 1024 * 1024,
+            eta_seconds=0.35,
+            direction="outgoing",
+            status="transferring",
+            source_device=cfg.device_id,
+            destination_device=dev.id,
+        )
+        controller.repo.upsert_transfer(tr)
+
+        window._refresh_devices()
+        # Chat input must remain enabled and typeable in All Devices mode
+        assert window.conversation_view._input.isEnabled() is True
+
+        grp = controller.save_group("Design Team", [dev.id])
+        window._refresh_groups()
+        window._on_device_selected(f"group:{grp.id}")
+        assert window.conversation_view.current_device_id() == f"group:{grp.id}"
+        assert window.conversation_view._input.isEnabled() is True
+        assert window.conversation_view._btn_call_audio.isHidden() is False
+        assert window.conversation_view._btn_call_video.isHidden() is False
+        assert window.conversation_view._btn_call_screen.isHidden() is False
+
+        # Offline device mode: input must still remain enabled and accept typing
+        offline_dev = Device(
+            id="ui-dev-offline",
+            device_name="Offline Phone",
+            device_type="phone",
+            operating_system="android",
+            os_version="14",
+            network_address="192.168.1.99",
+            port=47890,
+            public_identity="f" * 64,
+            last_seen=now_ms() - 60000,
+            connection_status="offline",
+            trust_status="trusted",
+        )
+        controller.repo.upsert_device(offline_dev, preserve_trust=False)
+        window._on_device_selected(offline_dev.id)
+        assert window.conversation_view._input.isEnabled() is True
+
+        # Offline group mode: input must still remain enabled
+        offline_grp = controller.save_group("Offline Team", [offline_dev.id])
+        window._refresh_groups()
+        window._on_device_selected(f"group:{offline_grp.id}")
+        assert window.conversation_view._input.isEnabled() is True
+
+        window._on_device_selected(dev.id)
+        assert window.conversation_view._input.isEnabled() is True
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QKeyEvent
+
+        for ch, key in (("h", Qt.Key.Key_H), ("i", Qt.Key.Key_I)):
+            ev = QKeyEvent(QKeyEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, ch)
+            QApplication.sendEvent(window.conversation_view._input, ev)
+        assert window.conversation_view._input.text() == "hi"
+        window.conversation_view._input.clear()
+
+        assert window.conversation_view._btn_call_audio.isHidden() is False
+        assert window.conversation_view._btn_call_video.isHidden() is False
+        assert window.conversation_view._btn_call_screen.isHidden() is False
+        assert window.conversation_view._btn_call_audio.isEnabled() is True
+        assert window.conversation_view._btn_call_video.isEnabled() is True
+        assert window.conversation_view._btn_call_screen.isEnabled() is True
+        window._on_transfer_updated(tr)
+
+        # Verify outgoing message status transitions: pending -> delivered -> seen
+        from windows.database.models import Message
+
+        sample_msg = Message(
+            id="ui-msg-status-1",
+            conversation_id=f"conv:{dev.id}",
+            device_id=dev.id,
+            direction="outgoing",
+            message_type="text",
+            body="Offline test message",
+            status="pending",
+            created_at=now_ms(),
+        )
+        window.conversation_view.append_text_message(sample_msg)
+        lbl = window.conversation_view._msg_status_labels["ui-msg-status-1"]
+        assert "Pending" in lbl.text()
+        window.conversation_view.update_message_status("ui-msg-status-1", "delivered")
+        assert "Delivered" in lbl.text()
+        window.conversation_view.update_message_status("ui-msg-status-1", "seen")
+        assert "Seen" in lbl.text()
+
+        # Verify DeviceInfoPanel last_seen & transfer_id metadata + DeviceProfileDialog
+        from windows.ui.widgets.device_info_panel import DeviceProfileDialog
+
+        assert "Online" in window.info_panel._seen_lbl.text()
+        assert window.info_panel._shared_list.count() >= 1
+        assert window.info_panel._shared_list.item(0).data(Qt.ItemDataRole.UserRole) == tr.transfer_id
+
+        clicked_profiles: list[str] = []
+        window.conversation_view.profile_clicked.disconnect(window._open_device_profile)
+        window.conversation_view.profile_clicked.connect(clicked_profiles.append)
+        window.conversation_view.profile_clicked.emit(dev.id)
+        assert clicked_profiles == [dev.id]
+
+        profile_dlg = DeviceProfileDialog(dev, [tr], parent=window)
+        assert "Pixel 9 Pro" in profile_dlg.windowTitle()
+        profile_dlg.close()
+
+        # Exercise all pages & theme toggle
+        window._on_nav_selected("history")
+        window._on_nav_selected("notifications")
+        window._on_nav_selected("settings")
+        window._apply_theme("light")
+        window._apply_theme("dark")
+        window._on_nav_selected("chat")
+        app.processEvents()
+
+        assert window.conversation_view.current_device_id() == dev.id
+    finally:
+        window.close()
+        _ = app
+
+
+def test_windows_drag_and_drop_file_and_folder(tmp_path: Path) -> None:
+    from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
+    from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
+    from PySide6.QtWidgets import QApplication
+
+    from windows.app.config import AppConfig
+    from windows.app.controller import KoyShareController
+    from windows.ui.main_window import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    cfg = AppConfig.load(tmp_path / "dnd_data")
+    cfg.download_dir = str(tmp_path / "dnd_downloads")
+    controller = KoyShareController(cfg, start_network=False)
+    window = MainWindow(controller)
+
+    sample_file = tmp_path / "sample.txt"
+    sample_file.write_text("hello ksp", encoding="utf-8")
+    sample_dir = tmp_path / "my_folder"
+    sample_dir.mkdir()
+    (sample_dir / "nested.txt").write_text("inside folder", encoding="utf-8")
+
+    emitted: list[tuple[str, list[str]]] = []
+    window.conversation_view.send_files_requested.connect(
+        lambda dev_id, paths: emitted.append((dev_id, paths))
+    )
+
+    def _make_mime() -> QMimeData:
+        md = QMimeData()
+        md.setUrls([QUrl.fromLocalFile(str(sample_file)), QUrl.fromLocalFile(str(sample_dir))])
+        return md
+
+    try:
+        overlay = window.conversation_view._drop_overlay
+        assert overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents) is True
+        assert overlay.isHidden() is True
+
+        for target in (window.conversation_view, window.conversation_view._scroll.viewport()):
+            md = _make_mime()
+            pos = QPointF(20.0, 20.0)
+
+            enter_ev = QDragEnterEvent(
+                pos.toPoint(),
+                Qt.DropAction.CopyAction,
+                md,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            )
+            QApplication.sendEvent(target, enter_ev)
+            assert enter_ev.isAccepted(), f"DragEnter not accepted on {target}"
+            assert overlay.isHidden() is False
+            assert "Drop files & folders here" in overlay._title
+
+            move_ev = QDragMoveEvent(
+                pos.toPoint(),
+                Qt.DropAction.CopyAction,
+                md,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            )
+            QApplication.sendEvent(target, move_ev)
+            assert move_ev.isAccepted(), f"DragMove not accepted on {target}"
+
+            drop_ev = QDropEvent(
+                pos,
+                Qt.DropAction.CopyAction,
+                md,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            )
+            QApplication.sendEvent(target, drop_ev)
+            assert drop_ev.isAccepted(), f"Drop not accepted on {target}"
+            assert overlay.isHidden() is True
+
+        # Verify folder-only drag switches overlay mode and title
+        folder_md = QMimeData()
+        folder_md.setUrls([QUrl.fromLocalFile(str(sample_dir))])
+        f_pos = QPointF(20.0, 20.0)
+        f_enter = QDragEnterEvent(
+            f_pos.toPoint(),
+            Qt.DropAction.CopyAction,
+            folder_md,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(window.conversation_view, f_enter)
+        assert f_enter.isAccepted()
+        assert overlay.isHidden() is False
+        assert overlay._mode == "folder"
+        assert overlay._title == "Drop folder here"
+        f_drop = QDropEvent(
+            f_pos,
+            Qt.DropAction.CopyAction,
+            folder_md,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(window.conversation_view, f_drop)
+        assert f_drop.isAccepted()
+        assert overlay.isHidden() is True
+
+        assert len(emitted) == 3
+        for _, paths in emitted[:2]:
+            assert str(sample_file) in paths
+            assert str(sample_dir) in paths
+        assert emitted[2][1] == [str(sample_dir)]
+        assert window.conversation_view._input.acceptDrops() is False
+
+        # Verify Ctrl+V file/folder paste in chat input works
+        from PySide6.QtGui import QKeyEvent
+
+        clip_md = _make_mime()
+        app.clipboard().setMimeData(clip_md)
+        paste_ev = QKeyEvent(
+            QKeyEvent.Type.KeyPress,
+            Qt.Key.Key_V,
+            Qt.KeyboardModifier.ControlModifier,
+        )
+        QApplication.sendEvent(window.conversation_view._input, paste_ev)
+        assert len(emitted) == 4
+        assert str(sample_file) in emitted[3][1]
+        assert str(sample_dir) in emitted[3][1]
+
+        # Verify Ctrl+V raw QImage paste saves PNG and emits send_files_requested
+        from PySide6.QtGui import QColor, QImage
+
+        img = QImage(32, 32, QImage.Format.Format_ARGB32)
+        img.fill(QColor(51, 144, 236))
+        app.clipboard().setImage(img)
+        paste_img_ev = QKeyEvent(
+            QKeyEvent.Type.KeyPress,
+            Qt.Key.Key_V,
+            Qt.KeyboardModifier.ControlModifier,
+        )
+        QApplication.sendEvent(window.conversation_view._input, paste_img_ev)
+        assert len(emitted) == 5
+        pasted_path = Path(emitted[4][1][0])
+        assert pasted_path.is_file() and pasted_path.suffix.lower() == ".png"
+        pasted_path.unlink(missing_ok=True)
+        app.clipboard().clear()
+
+        # Verify win32_drop helper handles non-drop input safely
+        from windows.ui import win32_drop
+
+        assert isinstance(win32_drop.is_windows_elevated(), bool)
+        assert win32_drop.parse_wm_dropfiles_message(None) is None
+    finally:
+        window.close()
+        _ = app
+
+
+def test_windows_media_album_mosaic_and_video_lightbox(tmp_path: Path) -> None:
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QColor, QImage, QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    from windows.database.models import Transfer, TransferItem
+    from windows.ui.widgets.media_player_dialog import MediaLightboxDialog
+    from windows.ui.widgets.transfer_bubble import TransferBubbleWidget
+
+    app = QApplication.instance() or QApplication([])
+
+    # Create 5 real PNG images (2 + 3 Telegram mosaic layout)
+    items: list[TransferItem] = []
+    img_paths: list[Path] = []
+    for i in range(5):
+        p = tmp_path / f"photo_{i}.png"
+        img = QImage(160, 120, QImage.Format.Format_ARGB32)
+        img.fill(QColor(40 * i + 20, 120, 220))
+        assert img.save(str(p), "PNG")
+        img_paths.append(p)
+        items.append(
+            TransferItem(
+                transfer_id="album-tr-5",
+                item_index=i,
+                relative_path=p.name,
+                file_size=p.stat().st_size,
+                transferred_bytes=p.stat().st_size,
+                status="completed",
+                local_path=str(p),
+            )
+        )
+
+    tr_album = Transfer(
+        transfer_id="album-tr-5",
+        file_name="5 files",
+        file_size=sum(it.file_size for it in items),
+        transferred_bytes=sum(it.file_size for it in items),
+        progress=100.0,
+        direction="incoming",
+        status="completed",
+        source_device="peer-1",
+        destination_device="me",
+        is_folder=False,
+        item_count=5,
+        local_root_path=str(tmp_path),
+    )
+
+    clicked_media: list[tuple[str, int]] = []
+    bubble = TransferBubbleWidget(tr_album, items=items)
+    bubble.open_media_item_clicked.connect(lambda tid, idx: clicked_media.append((tid, idx)))
+    try:
+        assert len(bubble._tiles) == 5
+        assert bubble._mosaic_host.isHidden() is False
+        assert bubble._header_widget.isHidden() is True
+        # Simulate clicking tile #2
+        tile2 = bubble._tiles[2]
+        ev = QMouseEvent(
+            QMouseEvent.Type.MouseButtonRelease,
+            QPointF(10.0, 10.0),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(tile2, ev)
+        assert clicked_media == [("album-tr-5", 2)]
+
+        # Verify single video bubble renders video tile and lightbox opens safely offscreen
+        vid_path = tmp_path / "clip.mp4"
+        vid_path.write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom")
+        tr_vid = Transfer(
+            transfer_id="vid-tr-1",
+            file_name="clip.mp4",
+            file_size=vid_path.stat().st_size,
+            transferred_bytes=vid_path.stat().st_size,
+            progress=100.0,
+            direction="incoming",
+            status="completed",
+            source_device="peer-1",
+            destination_device="me",
+            is_folder=False,
+            item_count=1,
+            local_root_path=str(vid_path),
+        )
+        vid_bubble = TransferBubbleWidget(tr_vid)
+        assert len(vid_bubble._tiles) == 1
+        assert vid_bubble._tiles[0]._is_video is True
+
+        dlg = MediaLightboxDialog(img_paths + [vid_path], start_index=0)
+        assert dlg._counter_lbl.text() == "1 / 6"
+        dlg._step(5)
+        assert dlg._counter_lbl.text() == "6 / 6"
+        assert dlg._video_controls.isHidden() is False
+        dlg.close()
+        vid_bubble.close()
+
+        # Verify APK icon extraction from real ZIP/APK archive
+        import zipfile
+        from windows.ui.media_preview import extract_apk_icon
+
+        apk_path = tmp_path / "sample_app.apk"
+        with zipfile.ZipFile(apk_path, "w") as zf:
+            zf.write(img_paths[0], "res/mipmap-xxxhdpi-v4/ic_launcher.png")
+        apk_pm = extract_apk_icon(apk_path, size=40)
+        assert not apk_pm.isNull()
+        assert apk_pm.width() == 40 and apk_pm.height() == 40
+    finally:
+        bubble.close()
+        _ = app

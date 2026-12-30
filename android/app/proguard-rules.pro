@@ -1,0 +1,2 @@
+-keep class com.koyshare.** { *; }
+-dontwarn org.json.**

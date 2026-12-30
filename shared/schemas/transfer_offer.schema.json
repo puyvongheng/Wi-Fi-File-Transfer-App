@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://koyshare.local/schemas/transfer_offer.schema.json",
+  "title": "KOY SHARE Transfer Offer",
+  "type": "object",
+  "required": ["transfer_id", "total_size", "item_count", "items"],
+  "properties": {
+    "transfer_id": { "type": "string", "minLength": 4, "maxLength": 128 },
+    "group_id": { "type": "string", "maxLength": 128 },
+    "display_name": { "type": "string", "maxLength": 255 },
+    "is_folder": { "type": "boolean" },
+    "folder_name": { "type": "string", "maxLength": 255 },
+    "resume": { "type": "boolean" },
+    "total_size": { "type": "integer", "minimum": 0 },
+    "item_count": { "type": "integer", "minimum": 1 },
+    "chunk_size": { "type": "integer", "minimum": 65536, "maximum": 4194304 },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["index", "relative_path", "size"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "relative_path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "size": { "type": "integer", "minimum": 0 },
+          "mtime_ms": { "type": "integer", "minimum": 0 },
+          "mime_type": { "type": "string", "maxLength": 128 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

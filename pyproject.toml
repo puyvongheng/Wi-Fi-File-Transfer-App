@@ -1,0 +1,21 @@
+[project]
+name = "koy-share"
+version = "1.0.0"
+description = "Cross-platform high-speed local-network file sharing and device messaging (KSP/1.0)"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+addopts = "-ra"
+filterwarnings = [
+    "ignore::DeprecationWarning:zeroconf.*",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
