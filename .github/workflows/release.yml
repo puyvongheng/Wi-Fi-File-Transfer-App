@@ -1,0 +1,165 @@
+name: Build & Release APK + EXE
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
+      - name: Run unit tests & build debug APK
+        working-directory: android
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Prepare signing keystore (uses Secrets if set, otherwise ephemeral)
+        id: keystore
+        shell: bash
+        env:
+          KOY_KEYSTORE_BASE64: ${{ secrets.KOY_KEYSTORE_BASE64 }}
+          KOY_KEYSTORE_PASS: ${{ secrets.KOY_KEYSTORE_PASS }}
+          KOY_KEY_ALIAS: ${{ secrets.KOY_KEY_ALIAS }}
+          KOY_KEY_PASS: ${{ secrets.KOY_KEY_PASS }}
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/koy-release.keystore"
+          if [ -n "$KOY_KEYSTORE_BASE64" ]; then
+            echo "$KOY_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+            echo "alias=${KOY_KEY_ALIAS:-koyshare}" >> "$GITHUB_OUTPUT"
+            echo "storepass=$KOY_KEYSTORE_PASS" >> "$GITHUB_OUTPUT"
+            echo "keypass=${KOY_KEY_PASS:-$KOY_KEYSTORE_PASS}" >> "$GITHUB_OUTPUT"
+          else
+            EPHEMERAL_PASS="$(openssl rand -hex 16)"
+            echo "::add-mask::$EPHEMERAL_PASS"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -alias koyshare \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$EPHEMERAL_PASS" \
+              -keypass "$EPHEMERAL_PASS" \
+              -dname "CN=KOY SHARE, O=KOY SHARE, C=US"
+            echo "path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+            echo "alias=koyshare" >> "$GITHUB_OUTPUT"
+            echo "storepass=$EPHEMERAL_PASS" >> "$GITHUB_OUTPUT"
+            echo "keypass=$EPHEMERAL_PASS" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          KOY_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          KOY_KEY_ALIAS: ${{ steps.keystore.outputs.alias }}
+          KOY_KEYSTORE_PASS: ${{ steps.keystore.outputs.storepass }}
+          KOY_KEY_PASS: ${{ steps.keystore.outputs.keypass }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Stage APK assets
+        run: |
+          mkdir -p out/android
+          cp android/app/build/outputs/apk/release/app-release.apk out/android/KOY-SHARE-release.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/android/KOY-SHARE-debug.apk
+          ls -lh out/android
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apks
+          path: out/android/*.apk
+
+  build-windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r windows/requirements.txt pyinstaller
+
+      - name: Run Windows build script (Portable + Setup EXE)
+        shell: pwsh
+        run: pwsh windows/packaging/build_windows.ps1
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exes
+          path: |
+            dist/KOY-SHARE-Portable.exe
+            dist/KOY-SHARE-Setup.exe
+
+  publish-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build-android, build-windows]
+    steps:
+      - name: Download Android APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apks
+          path: release-assets
+
+      - name: Download Windows EXEs
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-exes
+          path: release-assets
+
+      - name: List release assets
+        run: ls -lh release-assets
+
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ github.event.inputs.tag || 'v1.0.0' }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload assets to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: KOY SHARE ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release-assets/KOY-SHARE-release.apk
+            release-assets/KOY-SHARE-debug.apk
+            release-assets/KOY-SHARE-Setup.exe
+            release-assets/KOY-SHARE-Portable.exe
