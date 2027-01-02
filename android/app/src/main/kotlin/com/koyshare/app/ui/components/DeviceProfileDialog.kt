@@ -3,6 +3,7 @@ package com.koyshare.app.ui.components
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,10 +61,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +99,7 @@ import com.koyshare.core.security.PathSanitizer
 import com.koyshare.database.DeviceEntity
 import com.koyshare.database.TransferEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -190,6 +196,7 @@ fun DeviceProfileDialog(
 
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    BackHandler(onBack = onDismiss)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -573,7 +580,7 @@ fun DeviceProfileDialog(
                         }
                     }
 
-                    // Shared files card with category tabs (All, Photos, Videos, Audio, APKs, Folders, Docs)
+                    // Shared files card with swipeable HorizontalPager category tabs
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -584,32 +591,45 @@ fun DeviceProfileDialog(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            val tabs = remember(strings.langCode) {
+                                listOf(
+                                    "all" to strings.filterAll,
+                                    "photos" to strings.filterPhotos,
+                                    "videos" to strings.filterVideos,
+                                    "apks" to strings.filterApks,
+                                    "audio" to strings.filterAudio,
+                                    "folders" to strings.filterFolders,
+                                    "docs" to strings.filterDocs,
+                                )
+                            }
+                            val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
+                            val pagerScope = rememberCoroutineScope()
+                            val chipScroll = rememberScrollState()
+                            LaunchedEffect(pagerState.currentPage) {
+                                selectedSharedTab = tabs[pagerState.currentPage].first
+                                val approxTarget = (pagerState.currentPage * 140 - 100).coerceAtLeast(0)
+                                chipScroll.animateScrollTo(approxTarget)
+                            }
                             Text(
                                 text = "SHARED FILES (${filteredSharedFiles.size})",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = cs.onSurfaceVariant,
                             )
-                            val tabs = listOf(
-                                "all" to strings.filterAll,
-                                "photos" to strings.filterPhotos,
-                                "videos" to strings.filterVideos,
-                                "apks" to strings.filterApks,
-                                "audio" to strings.filterAudio,
-                                "folders" to strings.filterFolders,
-                                "docs" to strings.filterDocs,
-                            )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
+                                    .horizontalScroll(chipScroll),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                tabs.forEach { (key, label) ->
+                                tabs.forEachIndexed { idx, (key, label) ->
                                     val count = if (key == "all") sharedFiles.size else sharedFiles.count { categoryOf(it) == key }
                                     FilterChip(
-                                        selected = selectedSharedTab == key,
-                                        onClick = { selectedSharedTab = key },
+                                        selected = pagerState.currentPage == idx,
+                                        onClick = {
+                                            selectedSharedTab = key
+                                            pagerScope.launch { pagerState.animateScrollToPage(idx) }
+                                        },
                                         label = {
                                             Text(
                                                 if (count > 0) "$label ($count)" else label,
@@ -620,57 +640,74 @@ fun DeviceProfileDialog(
                                     )
                                 }
                             }
-                            if (filteredSharedFiles.isEmpty()) {
-                                Text(
-                                    text = if (sharedFiles.isEmpty()) {
-                                        "No files shared with this device yet."
-                                    } else {
-                                        "No items in this category."
-                                    },
-                                    fontSize = 12.sp,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            } else {
-                                filteredSharedFiles.forEach { tr ->
-                                    val canOpen = (tr.localRootPath.isNotBlank() || tr.isFolder || tr.itemCount > 1) &&
-                                        (tr.status == "completed" || tr.direction == "outgoing")
-                                    val cat = categoryOf(tr)
-                                    val rowIcon = when (cat) {
-                                        "folders" -> Icons.Default.Folder
-                                        "photos" -> Icons.Default.Image
-                                        "videos" -> Icons.Default.Videocam
-                                        "apks" -> Icons.Default.Android
-                                        "audio" -> Icons.Default.MusicNote
-                                        else -> Icons.AutoMirrored.Filled.InsertDriveFile
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable(enabled = canOpen) { onOpenTransfer(tr) }
-                                            .padding(vertical = 6.dp, horizontal = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(
-                                            imageVector = rowIcon,
-                                            contentDescription = null,
-                                            tint = if (canOpen) cs.primary else cs.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                            ) { page ->
+                                val pageKey = tabs[page].first
+                                val pageItems = remember(sharedFiles, pageKey) {
+                                    if (pageKey == "all") sharedFiles
+                                    else sharedFiles.filter { categoryOf(it) == pageKey }
+                                }
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    if (pageItems.isEmpty()) {
+                                        Text(
+                                            text = if (sharedFiles.isEmpty()) {
+                                                "No files shared with this device yet."
+                                            } else {
+                                                "No items in this category."
+                                            },
+                                            fontSize = 12.sp,
+                                            color = cs.onSurfaceVariant,
+                                            modifier = Modifier.padding(vertical = 10.dp),
                                         )
-                                        Spacer(Modifier.width(8.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "${if (tr.direction == "outgoing") "↑" else "↓"} ${tr.fileName}",
-                                                fontSize = 13.sp,
-                                                color = cs.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = "${FormatUtils.formatBytes(tr.fileSize)} • ${tr.status.replaceFirstChar { it.uppercase() }}",
-                                                fontSize = 11.sp,
-                                                color = cs.onSurfaceVariant,
-                                            )
+                                    } else {
+                                        pageItems.forEach { tr ->
+                                            val canOpen = (tr.localRootPath.isNotBlank() || tr.isFolder || tr.itemCount > 1) &&
+                                                (tr.status == "completed" || tr.direction == "outgoing")
+                                            val cat = categoryOf(tr)
+                                            val rowIcon = when (cat) {
+                                                "folders" -> Icons.Default.Folder
+                                                "photos" -> Icons.Default.Image
+                                                "videos" -> Icons.Default.Videocam
+                                                "apks" -> Icons.Default.Android
+                                                "audio" -> Icons.Default.MusicNote
+                                                else -> Icons.AutoMirrored.Filled.InsertDriveFile
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable(enabled = canOpen) { onOpenTransfer(tr) }
+                                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    imageVector = rowIcon,
+                                                    contentDescription = null,
+                                                    tint = if (canOpen) cs.primary else cs.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "${if (tr.direction == "outgoing") "↑" else "↓"} ${tr.fileName}",
+                                                        fontSize = 13.sp,
+                                                        color = cs.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = "${FormatUtils.formatBytes(tr.fileSize)} • ${tr.status.replaceFirstChar { it.uppercase() }}",
+                                                        fontSize = 11.sp,
+                                                        color = cs.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

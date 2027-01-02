@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Devices
@@ -151,7 +154,12 @@ class MainActivity : ComponentActivity() {
             val pendingShare by pendingShareState
 
             val context = LocalContext.current
+            val mainPagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+            val mainNavScope = androidx.compose.runtime.rememberCoroutineScope()
             var selectedTab by remember { mutableIntStateOf(0) }
+            LaunchedEffect(mainPagerState.currentPage) {
+                selectedTab = mainPagerState.currentPage
+            }
             val reachableAddresses = remember(devices, selectedTab) { vm.getReachableAddresses() }
             var activeChatDevice by remember { mutableStateOf<DeviceEntity?>(null) }
             var activeGroup by remember { mutableStateOf<DeviceGroupEntity?>(null) }
@@ -298,21 +306,30 @@ class MainActivity : ComponentActivity() {
                                         )
                                         NavigationBarItem(
                                             selected = selectedTab == 0,
-                                            onClick = { selectedTab = 0 },
+                                            onClick = {
+                                                selectedTab = 0
+                                                mainNavScope.launch { mainPagerState.animateScrollToPage(0) }
+                                            },
                                             icon = { Icon(Icons.Default.Devices, contentDescription = null) },
                                             label = { Text(strings.tabDevices) },
                                             colors = navColors,
                                         )
                                         NavigationBarItem(
                                             selected = selectedTab == 1,
-                                            onClick = { selectedTab = 1 },
+                                            onClick = {
+                                                selectedTab = 1
+                                                mainNavScope.launch { mainPagerState.animateScrollToPage(1) }
+                                            },
                                             icon = { Icon(Icons.Default.Folder, contentDescription = null) },
                                             label = { Text(strings.tabFiles) },
                                             colors = navColors,
                                         )
                                         NavigationBarItem(
                                             selected = selectedTab == 2,
-                                            onClick = { selectedTab = 2 },
+                                            onClick = {
+                                                selectedTab = 2
+                                                mainNavScope.launch { mainPagerState.animateScrollToPage(2) }
+                                            },
                                             icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                                             label = { Text(strings.tabSettings) },
                                             colors = navColors,
@@ -331,7 +348,11 @@ class MainActivity : ComponentActivity() {
                                 .fillMaxSize()
                                 .widthIn(max = if (maxWidth >= 680.dp) 760.dp else maxWidth),
                         ) {
-                            when (selectedTab) {
+                            HorizontalPager(
+                                state = mainPagerState,
+                                modifier = Modifier.fillMaxSize(),
+                            ) { page ->
+                            when (page) {
                                 0 -> DevicesScreen(
                                     devices = devices,
                                     groups = groups,
@@ -426,6 +447,7 @@ class MainActivity : ComponentActivity() {
                                     onRemoveRemotePeer = vm::removeRemotePeer,
                                     transfers = transfers,
                                 )
+                            }
                             }
                         }
                         }
