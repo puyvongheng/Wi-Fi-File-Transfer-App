@@ -189,7 +189,8 @@ class _MediaTileWidget(QWidget):
         if not self._pixmap.isNull():
             p.drawPixmap(0, 0, self._pixmap)
         else:
-            p.fillRect(r, QColor("#121B26"))
+            is_light = self.palette().window().color().lightness() > 128
+            p.fillRect(r, QColor("#E2E8F0") if is_light else QColor("#121B26"))
 
         # Top-left badge (GIF or Video duration)
         badge_text = ""
@@ -262,6 +263,8 @@ class TransferBubbleWidget(QFrame):
         self.transfer_id = transfer.transfer_id
         self.local_path = transfer.local_root_path
         self.setObjectName("TransferCard")
+        self.setProperty("direction", transfer.direction)
+        self.setProperty("mosaic", False)
         self.setMinimumWidth(310)
         self.setMaximumWidth(460)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -281,10 +284,7 @@ class TransferBubbleWidget(QFrame):
 
         if recipient_label:
             rec_lbl = QLabel(recipient_label)
-            rec_lbl.setStyleSheet(
-                "color: #E0D7FF; font-size: 11px; font-weight: 700; "
-                "background: rgba(255,255,255,0.12); border-radius: 6px; padding: 2px 7px;"
-            )
+            rec_lbl.setObjectName("RecipientBadge")
             root.addWidget(rec_lbl, alignment=Qt.AlignmentFlag.AlignLeft)
 
         # Telegram-style inline image / GIF / video / album mosaic container
@@ -315,9 +315,7 @@ class TransferBubbleWidget(QFrame):
         self._badge = QLabel("DIR" if transfer.is_folder else self._ext_badge(transfer.file_name))
         self._badge.setFixedSize(40, 40)
         self._badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._badge.setStyleSheet(
-            "background-color: rgba(51, 144, 236, 0.25); border-radius: 10px; font-weight: 700; font-size: 11px;"
-        )
+        self._badge.setObjectName("FileExtBadge")
         top.addWidget(self._badge)
 
         meta_col = QVBoxLayout()
@@ -603,11 +601,19 @@ class TransferBubbleWidget(QFrame):
 
         media_paths = self._collect_media_paths(transfer) if is_openable else []
         showing_mosaic = bool(media_paths) and not self._is_audio
+        style_changed = (
+            self.property("direction") != transfer.direction
+            or bool(self.property("mosaic")) != showing_mosaic
+        )
+        if style_changed:
+            self.setProperty("direction", transfer.direction)
+            self.setProperty("mosaic", showing_mosaic)
+            self.style().unpolish(self)
+            self.style().polish(self)
         if showing_mosaic:
             self._build_media_mosaic(media_paths)
             self._root_layout.setContentsMargins(0, 0, 0, 0)
             self._root_layout.setSpacing(4)
-            self.setStyleSheet("QFrame#TransferCard { border: none; padding: 0px; }")
             caption = (
                 f"{transfer.file_name}  •  {stats_text}"
                 if len(media_paths) == 1
@@ -621,7 +627,6 @@ class TransferBubbleWidget(QFrame):
             self._clear_mosaic()
             self._root_layout.setContentsMargins(10, 10, 10, 10)
             self._root_layout.setSpacing(6)
-            self.setStyleSheet("")
             self._mosaic_host.setVisible(False)
             self._compact_stats_lbl.setStyleSheet("")
             self._compact_stats_lbl.setVisible(False)

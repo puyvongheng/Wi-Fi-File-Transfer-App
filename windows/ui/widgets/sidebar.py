@@ -176,6 +176,7 @@ class SidebarWidget(QWidget):
     nav_selected = Signal(str)  # "chat" | "history" | "settings" | "notifications"
     refresh_clicked = Signal()
     scan_clicked = Signal()
+    window_size_toggled = Signal()
     multi_send_clicked = Signal()
     connect_remote_clicked = Signal()
     new_group_clicked = Signal()
@@ -239,6 +240,13 @@ class SidebarWidget(QWidget):
         title_col.addWidget(self._self_lbl)
         brand.addLayout(title_col, 1)
 
+        self._btn_size_mode = QPushButton("📱")
+        self._btn_size_mode.setToolTip("Switch to Phone Size (420×760)")
+        self._btn_size_mode.setFixedSize(32, 32)
+        self._btn_size_mode.setStyleSheet("padding: 0; font-size: 15px; border-radius: 8px;")
+        self._btn_size_mode.clicked.connect(self.window_size_toggled.emit)
+        brand.addWidget(self._btn_size_mode)
+
         btn_refresh = QPushButton("↻")
         btn_refresh.setToolTip("Refresh discovery")
         btn_refresh.setFixedSize(32, 32)
@@ -251,11 +259,7 @@ class SidebarWidget(QWidget):
         from windows.discovery.interfaces import get_wifi_status_summary
 
         self._wifi_pill = QLabel(f"📶 {get_wifi_status_summary()}")
-        self._wifi_pill.setStyleSheet(
-            "background-color: rgba(56, 189, 248, 0.12); color: #38BDF8; "
-            "border: 1px solid rgba(56, 189, 248, 0.30); border-radius: 10px; "
-            "padding: 5px 10px; font-size: 11px; font-weight: 700;"
-        )
+        self._wifi_pill.setObjectName("WifiPill")
         layout.addWidget(self._wifi_pill)
 
         # Search input
@@ -390,6 +394,12 @@ class SidebarWidget(QWidget):
         else:
             self.setMinimumWidth(260)
             self.setMaximumWidth(340)
+
+    def set_phone_size_active(self, is_phone: bool) -> None:
+        self._btn_size_mode.setText("🖥" if is_phone else "📱")
+        self._btn_size_mode.setToolTip(
+            "Switch to Full Size" if is_phone else "Switch to Phone Size (420×760)"
+        )
 
     def set_scan_status(self, scanning: bool, status_text: str = "") -> None:
         self._btn_scan.setEnabled(not scanning)

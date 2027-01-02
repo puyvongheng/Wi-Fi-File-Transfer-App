@@ -60,12 +60,12 @@ LIGHT_PALETTE = ThemePalette(
     name="light",
     window_bg="#F4F7FB",
     sidebar_bg="#FFFFFF",
-    chat_bg="#F4F7FB",
+    chat_bg="#EFF4FA",
     panel_bg="#FFFFFF",
     surface_alt="#F1F5F9",
     hover_bg="#E8EFF7",
     selected_bg="#0284C7",
-    border="#E2E8F0",
+    border="#D8E2EE",
     text_primary="#0F172A",
     text_secondary="#475569",
     text_muted="#64748B",
@@ -77,7 +77,7 @@ LIGHT_PALETTE = ThemePalette(
     online="#16A34A",
     warning="#D97706",
     danger="#DC2626",
-    input_bg="#F8FAFC",
+    input_bg="#F1F5F9",
 )
 
 
@@ -97,11 +97,25 @@ def resolve_palette(mode: str) -> ThemePalette:
 
 
 def build_stylesheet(p: ThemePalette) -> str:
+    is_dark = p.name == "dark"
     primary_grad = (
         "qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2563EB,stop:1 #38BDF8)"
-        if p.name == "dark"
+        if is_dark
         else "qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0284C7,stop:1 #2563EB)"
     )
+    transfer_out_bg = "#152A45" if is_dark else "#DBEAFE"
+    transfer_out_border = "#2563EB" if is_dark else "#93C5FD"
+    transfer_in_bg = "#131D30" if is_dark else "#FFFFFF"
+    transfer_in_border = "#23324D" if is_dark else "#D8E2EE"
+    divider_bg = "rgba(148, 163, 184, 0.18)" if is_dark else "#E2E8F0"
+    divider_fg = "#94A3B8" if is_dark else "#475569"
+    recipient_bg = "rgba(96, 165, 250, 0.18)" if is_dark else "rgba(37, 99, 235, 0.12)"
+    recipient_fg = "#93C5FD" if is_dark else "#1D4ED8"
+    file_badge_bg = "rgba(51, 144, 236, 0.25)" if is_dark else "rgba(2, 132, 199, 0.14)"
+    file_badge_fg = "#93C5FD" if is_dark else "#0369A1"
+    wifi_bg = "rgba(56, 189, 248, 0.12)" if is_dark else "rgba(2, 132, 199, 0.10)"
+    wifi_fg = "#38BDF8" if is_dark else "#0369A1"
+    wifi_border = "rgba(56, 189, 248, 0.30)" if is_dark else "rgba(2, 132, 199, 0.28)"
     return f"""
     QWidget {{
         font-family: "Segoe UI", "Inter", system-ui, sans-serif;
@@ -202,7 +216,10 @@ def build_stylesheet(p: ThemePalette) -> str:
         background-color: {p.hover_bg};
     }}
     QListWidget::item:selected {{
-        background-color: {p.selected_bg};
+        background-color: {p.accent_soft};
+    }}
+    #ChatPane QScrollArea, #ChatPane QScrollArea > QWidget > QWidget {{
+        background-color: transparent;
     }}
     QProgressBar {{
         background-color: {p.input_bg};
@@ -241,6 +258,55 @@ def build_stylesheet(p: ThemePalette) -> str:
         background-color: {p.surface_alt};
         border: 1px solid {p.border};
         border-radius: 16px;
+    }}
+    QFrame#TransferCard[direction="outgoing"] {{
+        background-color: {transfer_out_bg};
+        border: 1px solid {transfer_out_border};
+    }}
+    QFrame#TransferCard[direction="incoming"] {{
+        background-color: {transfer_in_bg};
+        border: 1px solid {transfer_in_border};
+    }}
+    QFrame#TransferCard[mosaic="true"] {{
+        border: none;
+        padding: 0px;
+    }}
+    QLabel#DateDividerPill {{
+        background-color: {divider_bg};
+        color: {divider_fg};
+        border-radius: 10px;
+        padding: 3px 12px;
+        font-size: 11px;
+        font-weight: 600;
+    }}
+    QLabel#CallPillLabel {{
+        color: {p.online};
+        font-weight: 600;
+        font-size: 12px;
+    }}
+    QLabel#RecipientBadge {{
+        background-color: {recipient_bg};
+        color: {recipient_fg};
+        border-radius: 6px;
+        padding: 2px 7px;
+        font-size: 11px;
+        font-weight: 700;
+    }}
+    QLabel#FileExtBadge {{
+        background-color: {file_badge_bg};
+        color: {file_badge_fg};
+        border-radius: 10px;
+        font-weight: 700;
+        font-size: 11px;
+    }}
+    QLabel#WifiPill {{
+        background-color: {wifi_bg};
+        color: {wifi_fg};
+        border: 1px solid {wifi_border};
+        border-radius: 10px;
+        padding: 5px 10px;
+        font-size: 11px;
+        font-weight: 700;
     }}
     QFrame#CallPill {{
         background-color: {p.surface_alt};

@@ -241,6 +241,7 @@ class ConversationView(QWidget):
     edit_group_clicked = Signal(str)  # group_id
     toggle_info_clicked = Signal()
     back_clicked = Signal()
+    window_size_toggled = Signal()
     pause_transfer = Signal(str)
     resume_transfer = Signal(str)
     cancel_transfer = Signal(str)
@@ -262,6 +263,7 @@ class ConversationView(QWidget):
         self.setAcceptDrops(True)
         self._device_id: str = ALL_DEVICES_ID
         self._compact_mode: bool = False
+        self._is_dark: bool = True
         self._current_online: bool = False
         self._bubbles: dict[str, TransferBubbleWidget] = {}
         self._msg_status_labels: dict[str, QLabel] = {}
@@ -353,6 +355,13 @@ class ConversationView(QWidget):
         self._btn_info.clicked.connect(self.toggle_info_clicked.emit)
         hl.addWidget(self._btn_info)
 
+        self._btn_size_mode = QPushButton("📱")
+        self._btn_size_mode.setFixedSize(36, 36)
+        self._btn_size_mode.setStyleSheet("padding: 0; font-size: 15px; border-radius: 10px;")
+        self._btn_size_mode.setToolTip("Switch to Phone Size (420×760)")
+        self._btn_size_mode.clicked.connect(self.window_size_toggled.emit)
+        hl.addWidget(self._btn_size_mode)
+
         self._btn_more = QPushButton("⋮")
         self._btn_more.setFixedSize(36, 36)
         self._btn_more.setToolTip("More actions")
@@ -385,7 +394,9 @@ class ConversationView(QWidget):
         self._scroll.setWidgetResizable(True)
         self._scroll.setAcceptDrops(True)
         self._scroll.viewport().setAcceptDrops(True)
+        self._scroll.viewport().setStyleSheet("background: transparent;")
         self._msg_container = QWidget()
+        self._msg_container.setStyleSheet("background: transparent;")
         self._msg_container.setAcceptDrops(True)
         self._msg_layout = QVBoxLayout(self._msg_container)
         self._msg_layout.setContentsMargins(18, 14, 18, 14)
@@ -527,6 +538,12 @@ class ConversationView(QWidget):
             b.setVisible(show_calls)
             b.setEnabled(self._current_online)
 
+    def set_phone_size_active(self, is_phone: bool) -> None:
+        self._btn_size_mode.setText("🖥" if is_phone else "📱")
+        self._btn_size_mode.setToolTip(
+            "Switch to Full Size" if is_phone else "Switch to Phone Size (420×760)"
+        )
+
     def _show_header_menu(self) -> None:
         menu = QMenu(self)
         act_search = menu.addAction("Close Search" if self._search_bar.isVisible() else "Search Chat")
@@ -546,6 +563,7 @@ class ConversationView(QWidget):
         if is_group:
             act_edit_grp = menu.addAction("Edit Group")
         menu.addSeparator()
+        act_size = menu.addAction("Switch to Full Size" if self._compact_mode else "Switch to Phone Size")
         act_info = menu.addAction("Device Info / Profile")
         chosen = menu.exec(self._btn_more.mapToGlobal(QPoint(0, self._btn_more.height())))
         if chosen is None:
@@ -564,6 +582,8 @@ class ConversationView(QWidget):
             self.call_requested.emit(self._device_id, "screen")
         elif chosen == act_edit_grp:
             self._emit_edit_group()
+        elif chosen == act_size:
+            self.window_size_toggled.emit()
         elif chosen == act_info:
             self.toggle_info_clicked.emit()
 
@@ -630,7 +650,8 @@ class ConversationView(QWidget):
 
     def set_peer_typing(self, is_typing: bool) -> None:
         if is_typing:
-            self._subtitle.setStyleSheet("color: #4EA4F6; font-weight: 600;")
+            typing_color = "#4EA4F6" if self._is_dark else "#0284C7"
+            self._subtitle.setStyleSheet(f"color: {typing_color}; font-weight: 600;")
             self._subtitle.setText("typing...")
             self._peer_typing_clear.start()
         else:
@@ -837,10 +858,7 @@ class ConversationView(QWidget):
         hl = QHBoxLayout(wrap)
         hl.setContentsMargins(0, 6, 0, 2)
         pill = QLabel(label)
-        pill.setStyleSheet(
-            "background: rgba(148, 163, 184, 0.18); color: #94A3B8; "
-            "border-radius: 10px; padding: 3px 12px; font-size: 11px; font-weight: 600;"
-        )
+        pill.setObjectName("DateDividerPill")
         hl.addStretch()
         hl.addWidget(pill)
         hl.addStretch()
@@ -856,7 +874,7 @@ class ConversationView(QWidget):
         pl = QHBoxLayout(pill)
         pl.setContentsMargins(12, 7, 12, 7)
         lbl = QLabel(f"●  {msg.body}")
-        lbl.setStyleSheet("color: #4ADE80; font-weight: 600; font-size: 12px;")
+        lbl.setObjectName("CallPillLabel")
         pl.addWidget(lbl)
         hl.addWidget(pill)
         hl.addStretch()
@@ -993,6 +1011,7 @@ class ConversationView(QWidget):
         return paths
 
     def set_dark_mode(self, is_dark: bool) -> None:
+        self._is_dark = is_dark
         self._drop_overlay.set_dark_mode(is_dark)
 
     def resizeEvent(self, event) -> None:  # noqa: N802

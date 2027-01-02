@@ -252,11 +252,31 @@ def test_windows_ui_headless_smoke(tmp_path: Path) -> None:
         assert window.stack.isHidden() is False
         assert window.info_panel.isHidden() is False
 
+        # Verify 1-click Phone Size <-> Full Size toggle from both Sidebar & Chat header
+        window._toggle_phone_full_size()
+        assert window._compact_mode is True
+        assert window.width() <= 460
+        assert window.sidebar._btn_size_mode.text() == "🖥"
+        assert window.conversation_view._btn_size_mode.text() == "🖥"
+        window._toggle_phone_full_size()
+        assert window._compact_mode is False
+        assert window.width() >= 1020
+        assert window.sidebar._btn_size_mode.text() == "📱"
+        assert window.conversation_view._btn_size_mode.text() == "📱"
+
         # Exercise all pages & theme toggle
         window._on_nav_selected("history")
         window._on_nav_selected("notifications")
         window._on_nav_selected("settings")
         window._apply_theme("light")
+        light_qss = window.styleSheet()
+        for token in (
+            "DateDividerPill",
+            "CallPillLabel",
+            'TransferCard[direction="outgoing"]',
+            "WifiPill",
+        ):
+            assert token in light_qss
         window._apply_theme("dark")
         window._on_nav_selected("chat")
         app.processEvents()

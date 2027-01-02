@@ -219,6 +219,7 @@ class MainWindow(QMainWindow):
         self.sidebar.nav_selected.connect(self._on_nav_selected)
         self.sidebar.refresh_clicked.connect(self.controller.runtime.scan_missing_devices)
         self.sidebar.scan_clicked.connect(self.controller.runtime.scan_missing_devices)
+        self.sidebar.window_size_toggled.connect(self._toggle_phone_full_size)
         self.sidebar.multi_send_clicked.connect(self._open_multi_send_dialog)
         self.sidebar.connect_remote_clicked.connect(self._open_connect_remote_dialog)
         self.sidebar.new_group_clicked.connect(lambda: self._open_group_editor(None))
@@ -245,6 +246,7 @@ class MainWindow(QMainWindow):
         self.conversation_view.edit_group_clicked.connect(self._open_group_editor)
         self.conversation_view.toggle_info_clicked.connect(self._toggle_info_or_profile)
         self.conversation_view.back_clicked.connect(self._show_mobile_sidebar)
+        self.conversation_view.window_size_toggled.connect(self._toggle_phone_full_size)
         self.conversation_view.pause_transfer.connect(self.controller.runtime.pause_transfer)
         self.conversation_view.resume_transfer.connect(self.controller.runtime.resume_transfer)
         self.conversation_view.cancel_transfer.connect(self.controller.runtime.cancel_transfer)
@@ -340,6 +342,21 @@ class MainWindow(QMainWindow):
         self._user_info_visible = not self._user_info_visible
         self.info_panel.setVisible(self._user_info_visible)
 
+    def _toggle_phone_full_size(self) -> None:
+        if self._compact_mode or self.width() < 720:
+            self.showMaximized()
+            if self.width() < 1020:
+                self.resize(1240, 780)
+        else:
+            if self.isMaximized():
+                self.showNormal()
+            target_h = 760
+            scr = self.screen()
+            if scr is not None:
+                target_h = min(760, max(560, scr.availableGeometry().height() - 60))
+            self.resize(420, target_h)
+        self._update_responsive_layout()
+
     def _update_responsive_layout(self) -> None:
         w = self.width()
         if w < 720:
@@ -377,6 +394,8 @@ class MainWindow(QMainWindow):
             self.sidebar.setVisible(True)
             self.stack.setVisible(True)
             self.info_panel.setVisible(self.stack.currentIndex() == 0 and self._user_info_visible)
+        self.sidebar.set_phone_size_active(self._compact_mode)
+        self.conversation_view.set_phone_size_active(self._compact_mode)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
