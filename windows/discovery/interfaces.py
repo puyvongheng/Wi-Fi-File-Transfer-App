@@ -164,8 +164,21 @@ def list_reachable_endpoints(tcp_port: int) -> list[tuple[str, str]]:
     return [(label, ep) for _, label, ep in entries]
 
 
+def get_network_io_bytes() -> tuple[int, int]:
+    """Return total (bytes_sent, bytes_recv) across network interfaces for live MB/s telemetry."""
+    try:
+        import psutil
+
+        c = psutil.net_io_counters()
+        if c is not None:
+            return int(c.bytes_sent), int(c.bytes_recv)
+    except Exception:
+        pass
+    return 0, 0
+
+
 def get_wifi_status_summary() -> str:
-    """Return live Wi-Fi standard (Wi-Fi 7/6/5/4) & link speed in Mbps, or active Ethernet/USB speed."""
+    """Return live Wi-Fi SSID, standard (Wi-Fi 7/6/5/4), band (GHz), and link speed in Mbps."""
     import re
     import subprocess
     import sys
@@ -180,10 +193,13 @@ def get_wifi_status_summary() -> str:
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             if re.search(r"State\s*:\s*connected", out, re.IGNORECASE):
+                ssid_m = re.search(r"^\s*SSID\s*:\s*(.+)$", out, re.IGNORECASE | re.MULTILINE)
                 radio_m = re.search(r"Radio type\s*:\s*(.+)", out, re.IGNORECASE)
+                band_m = re.search(r"^\s*Band\s*:\s*(.+)$", out, re.IGNORECASE | re.MULTILINE)
                 rx_m = re.search(r"Receive rate \(Mbps\)\s*:\s*([\d.]+)", out, re.IGNORECASE)
                 tx_m = re.search(r"Transmit rate \(Mbps\)\s*:\s*([\d.]+)", out, re.IGNORECASE)
                 ch_m = re.search(r"Channel\s*:\s*(\d+)", out, re.IGNORECASE)
+                ssid = ssid_m.group(1).strip() if ssid_m else ""
                 radio = radio_m.group(1).strip().lower() if radio_m else ""
                 if "802.11be" in radio:
                     std = "Wi-Fi 7"
@@ -197,9 +213,17 @@ def get_wifi_status_summary() -> str:
                     std = "Wi-Fi"
                 rates = [float(m.group(1)) for m in (rx_m, tx_m) if m]
                 speed_txt = f"{int(max(rates))} Mbps" if rates else ""
+                band_raw = band_m.group(1).strip().lower() if band_m else ""
                 ch = int(ch_m.group(1)) if ch_m else 0
-                band = "5 GHz" if ch >= 36 else ("2.4 GHz" if ch > 0 else "")
-                return " • ".join(p for p in (std, speed_txt, band) if p)
+                if "6 ghz" in band_raw or "6ghz" in band_raw:
+                    band = "6 GHz"
+                elif "5 ghz" in band_raw or "5ghz" in band_raw or ch >= 36:
+                    band = "5 GHz"
+                elif "2.4" in band_raw or ch > 0:
+                    band = "2.4 GHz"
+                else:
+                    band = ""
+                return " • ".join(p for p in (ssid, std, band, speed_txt) if p)
         except Exception:
             pass
 

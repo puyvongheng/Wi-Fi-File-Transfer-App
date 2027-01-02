@@ -191,7 +191,11 @@ object DownloadStorage {
         val readyValues = ContentValues().apply {
             put(MediaStore.Downloads.IS_PENDING, 0)
         }
-        context.contentResolver.update(target.uri, readyValues, null, null)
+        try {
+            context.contentResolver.update(target.uri, readyValues, null, null)
+        } catch (e: Exception) {
+            Log.w(TAG, "MediaStore IS_PENDING clear failed for ${target.uri}", e)
+        }
         val finalName = queryDisplayName(context, target.uri) ?: target.rawFileName
         return PublishedFile(target.uri.toString(), finalName)
     }

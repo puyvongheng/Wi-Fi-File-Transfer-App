@@ -1,11 +1,15 @@
 package com.koyshare.app.ui.screens
 
+import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Surface
@@ -150,10 +154,31 @@ fun DevicesScreen(
     val context = LocalContext.current
     val strings = appStrings()
     var wifiInfo by remember { mutableStateOf(WifiStatusHelper.readCurrentWifiInfo(context)) }
+    var txMBps by remember { mutableStateOf(0.0) }
+    var rxMBps by remember { mutableStateOf(0.0) }
+    val locationPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        wifiInfo = WifiStatusHelper.readCurrentWifiInfo(context)
+    }
     LaunchedEffect(Unit) {
+        var (prevTx, prevRx) = WifiStatusHelper.readTotalNetworkBytes()
+        var prevNs = System.nanoTime()
+        var tick = 0
         while (true) {
-            wifiInfo = WifiStatusHelper.readCurrentWifiInfo(context)
-            delay(3_000L)
+            delay(1_000L)
+            tick++
+            val nowNs = System.nanoTime()
+            val dtSec = ((nowNs - prevNs) / 1e9).coerceAtLeast(0.1)
+            val (curTx, curRx) = WifiStatusHelper.readTotalNetworkBytes()
+            txMBps = if (curTx >= prevTx) ((curTx - prevTx) / dtSec) / (1024.0 * 1024.0) else 0.0
+            rxMBps = if (curRx >= prevRx) ((curRx - prevRx) / dtSec) / (1024.0 * 1024.0) else 0.0
+            prevTx = curTx
+            prevRx = curRx
+            prevNs = nowNs
+            if (tick % 3 == 0) {
+                wifiInfo = WifiStatusHelper.readCurrentWifiInfo(context)
+            }
         }
     }
     val selfAvatarBmp by produceState<Bitmap?>(initialValue = null, avatarRevision) {
@@ -351,9 +376,20 @@ fun DevicesScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // 2027 Glass Live Wi-Fi Standard & Speed Telemetry Pill (Wi-Fi 6 / Wi-Fi 5 / Mbps / GHz)
+        // 2027 Glass Live Wi-Fi Name, Standard, GHz & Runtime MB/s Telemetry Pill
+        val needsSsidPerm = wifiInfo.isWifi && wifiInfo.ssid.isBlank()
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (needsSsidPerm) {
+                        Modifier.clickable {
+                            locationPermLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
@@ -385,16 +421,33 @@ fun DevicesScreen(
                         wifiInfo.summaryLine(),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (reachableAddresses.isNotEmpty()) {
+                    val speedLine = "↑ %.1f MB/s  ↓ %.1f MB/s".format(txMBps, rxMBps)
+                    val ipSuffix = reachableAddresses.firstOrNull()?.second?.let { " • $it" }.orEmpty()
+                    Text(
+                        speedLine + ipSuffix,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (needsSsidPerm) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = KoyBlue.copy(alpha = 0.14f),
+                    ) {
                         Text(
-                            reachableAddresses.first().second,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            "Wi-Fi Name",
+                            color = KoyBlue,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                         )
                     }
-                }
-                if (wifiInfo.standardLabel.contains("6") || wifiInfo.standardLabel.contains("7")) {
+                } else if (wifiInfo.standardLabel.contains("6") || wifiInfo.standardLabel.contains("7")) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = KoyOnline.copy(alpha = 0.18f),

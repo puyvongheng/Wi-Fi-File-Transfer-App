@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
@@ -255,12 +255,23 @@ class SidebarWidget(QWidget):
         brand.addWidget(btn_refresh)
         layout.addLayout(brand)
 
-        # Live Wi-Fi 6 / 5 / LAN Link Speed pill
-        from windows.discovery.interfaces import get_wifi_status_summary
+        # Live Wi-Fi SSID / Standard / GHz & Runtime MB/s Telemetry pill
+        import time as _time
+        from windows.discovery.interfaces import get_network_io_bytes, get_wifi_status_summary
 
-        self._wifi_pill = QLabel(f"📶 {get_wifi_status_summary()}")
+        self._wifi_summary = get_wifi_status_summary()
+        self._wifi_pill = QLabel(f"📶 {self._wifi_summary}\n↑ 0.0 MB/s  ↓ 0.0 MB/s")
+        self._wifi_pill.setWordWrap(True)
         self._wifi_pill.setObjectName("WifiPill")
         layout.addWidget(self._wifi_pill)
+
+        self._last_net_io = get_network_io_bytes()
+        self._last_net_ts = _time.monotonic()
+        self._wifi_tick = 0
+        self._wifi_timer = QTimer(self)
+        self._wifi_timer.setInterval(1000)
+        self._wifi_timer.timeout.connect(self._tick_wifi_telemetry)
+        self._wifi_timer.start()
 
         # Search input
         self._search = QLineEdit()
@@ -394,6 +405,23 @@ class SidebarWidget(QWidget):
         else:
             self.setMinimumWidth(260)
             self.setMaximumWidth(340)
+
+    def _tick_wifi_telemetry(self) -> None:
+        import time as _time
+        from windows.discovery.interfaces import get_network_io_bytes, get_wifi_status_summary
+
+        now = _time.monotonic()
+        dt = max(0.1, now - self._last_net_ts)
+        tx, rx = get_network_io_bytes()
+        prev_tx, prev_rx = self._last_net_io
+        tx_mbps = ((tx - prev_tx) / dt) / (1024.0 * 1024.0) if tx >= prev_tx else 0.0
+        rx_mbps = ((rx - prev_rx) / dt) / (1024.0 * 1024.0) if rx >= prev_rx else 0.0
+        self._last_net_io = (tx, rx)
+        self._last_net_ts = now
+        self._wifi_tick += 1
+        if self._wifi_tick % 5 == 0:
+            self._wifi_summary = get_wifi_status_summary()
+        self._wifi_pill.setText(f"📶 {self._wifi_summary}\n↑ {tx_mbps:.1f} MB/s  ↓ {rx_mbps:.1f} MB/s")
 
     def set_phone_size_active(self, is_phone: bool) -> None:
         self._btn_size_mode.setText("🖥" if is_phone else "📱")

@@ -5,8 +5,11 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
+import android.webkit.MimeTypeMap
 import androidx.documentfile.provider.DocumentFile
 import com.koyshare.core.config.AppSettings
 import com.koyshare.core.config.AvatarStore
@@ -793,7 +796,33 @@ class TransferEngine(
             val f = File(path)
             if (f.exists() && f.isFile) return FileInputStream(f)
         }
-        return appContext.contentResolver.openInputStream(uri)
+        try {
+            appContext.contentResolver.openInputStream(uri)?.let { return it }
+        } catch (_: Exception) {
+        }
+        try {
+            appContext.contentResolver.openFileDescriptor(uri, "r")?.let { pfd ->
+                return ParcelFileDescriptor.AutoCloseInputStream(pfd)
+            }
+        } catch (_: Exception) {
+        }
+        try {
+            @Suppress("DEPRECATION")
+            val dataCol = MediaStore.MediaColumns.DATA
+            appContext.contentResolver.query(uri, arrayOf(dataCol), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(dataCol)
+                    if (idx >= 0 && !c.isNull(idx)) {
+                        val f = File(c.getString(idx))
+                        if (f.exists() && f.isFile && f.canRead()) {
+                            return FileInputStream(f)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return null
     }
 
     fun sendUrisToMultiple(
@@ -1062,6 +1091,7 @@ class TransferEngine(
                         )
 
                         val digest = if (skipChecksum) null else MessageDigest.getInstance("SHA-256")
+                        var itemBytesSent = 0L
                         openSourceInputStream(item.uri)?.use { rawInput ->
                             val input = java.io.BufferedInputStream(rawInput, 2 * 1024 * 1024)
                             val freeSendBufs = Channel<ByteArray>(capacity = 3)
@@ -1123,6 +1153,7 @@ class TransferEngine(
                                     conn.sendFileChunk(item.index, chunk.offset, chunk.buf, chunk.len)
                                     val len = chunk.len
                                     freeSendBufs.trySend(chunk.buf)
+                                    itemBytesSent += len
                                     totalSent += len
                                     winBytes += len
 
@@ -1161,7 +1192,7 @@ class TransferEngine(
                             JSONObject().apply {
                                 put("transfer_id", transferId)
                                 put("item_index", item.index)
-                                put("size", item.size)
+                                put("size", maxOf(item.size, itemBytesSent))
                                 put("sha256", shaHex)
                                 if (skipChecksum) put("checksum_skipped", true)
                             },
@@ -2083,18 +2114,63 @@ class TransferEngine(
     }
 
     private fun queryDisplayNameAndSize(uri: Uri): Pair<String, Long> {
-        var name = "file"
+        var name = ""
         var size = 0L
         try {
             appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
                 if (c.moveToFirst()) {
                     val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     val si = c.getColumnIndex(OpenableColumns.SIZE)
-                    if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
+                    if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni).orEmpty().trim()
                     if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
                 }
             }
         } catch (_: Exception) {
+        }
+        if (size <= 0L) {
+            try {
+                appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                    if (afd.length > 0L) size = afd.length
+                }
+            } catch (_: Exception) {
+            }
+        }
+        if (size <= 0L || name.isBlank() || name == "file") {
+            try {
+                @Suppress("DEPRECATION")
+                val dataCol = MediaStore.MediaColumns.DATA
+                appContext.contentResolver.query(uri, arrayOf(dataCol), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(dataCol)
+                        if (idx >= 0 && !c.isNull(idx)) {
+                            val f = File(c.getString(idx))
+                            if (f.exists() && f.isFile) {
+                                if (name.isBlank() || name == "file") name = f.name
+                                if (size <= 0L && f.length() > 0L) size = f.length()
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        if (name.isBlank()) name = "file"
+        if (!name.contains('.')) {
+            val mime = try {
+                appContext.contentResolver.getType(uri)
+            } catch (_: Exception) {
+                null
+            }
+            val ext = if (!mime.isNullOrBlank()) {
+                try {
+                    MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                } catch (_: Throwable) {
+                    null
+                }
+            } else null
+            if (!ext.isNullOrBlank()) {
+                name = "$name.$ext"
+            }
         }
         return name to size
     }
