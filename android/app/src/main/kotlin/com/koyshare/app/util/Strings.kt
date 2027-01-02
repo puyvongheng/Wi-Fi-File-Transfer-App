@@ -63,6 +63,14 @@ data class AppStrings(
     val filterDocs: String,
     val restoreOldFiles: String,
     val restoreOldFilesHint: String,
+    val attachGallery: String,
+    val attachVideo: String,
+    val attachFile: String,
+    val attachFolder: String,
+    val attachAudio: String,
+    val attachCamera: String,
+    val allowGalleryAccess: String,
+    val openSystemGallery: String,
 )
 
 private val EN_STRINGS = AppStrings(
@@ -125,6 +133,14 @@ private val EN_STRINGS = AppStrings(
     filterDocs = "Docs",
     restoreOldFiles = "Restore Old Files",
     restoreOldFilesHint = "Reinstalled the app? Tap to select Download/KOY SHARE to restore all old files.",
+    attachGallery = "Gallery",
+    attachVideo = "Video",
+    attachFile = "File",
+    attachFolder = "Folder",
+    attachAudio = "Audio",
+    attachCamera = "Camera",
+    allowGalleryAccess = "Allow Gallery Access",
+    openSystemGallery = "Browse System Gallery",
 )
 
 private val KM_STRINGS = AppStrings(
@@ -187,6 +203,14 @@ private val KM_STRINGS = AppStrings(
     filterDocs = "ឯកសារ",
     restoreOldFiles = "ទាញឯកសារចាស់ៗមកវិញ",
     restoreOldFilesHint = "ទើបលុបដំឡើង App ថ្មី? ចុចជ្រើសរើសថត Download/KOY SHARE ដើម្បីបង្ហាញឯកសារចាស់ៗទាំងអស់។",
+    attachGallery = "រូបភាព",
+    attachVideo = "វីដេអូ",
+    attachFile = "ឯកសារ",
+    attachFolder = "ថតឯកសារ",
+    attachAudio = "សំឡេង",
+    attachCamera = "កាមេរ៉ា",
+    allowGalleryAccess = "អនុញ្ញាតមើលរូបភាព",
+    openSystemGallery = "ជ្រើសពីវិចិត្រសាល",
 )
 
 fun stringsForLanguage(code: String): AppStrings =

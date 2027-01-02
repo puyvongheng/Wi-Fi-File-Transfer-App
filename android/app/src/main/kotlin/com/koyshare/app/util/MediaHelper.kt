@@ -48,6 +48,14 @@ data class DiskStoredFile(
     val lastModifiedMs: Long,
 )
 
+data class DeviceMediaItem(
+    val uri: Uri,
+    val displayName: String,
+    val isVideo: Boolean,
+    val durationMs: Long,
+    val dateAddedSec: Long,
+)
+
 /**
  * Helpers for image/PDF thumbnail generation, file opening via FileProvider, and timestamps.
  */
@@ -818,5 +826,88 @@ object MediaHelper {
 
         results.sortByDescending { it.lastModifiedMs }
         results
+    }
+
+    fun createCameraPhotoUri(context: Context): Uri {
+        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+        val file = File(dir, "IMG_${System.currentTimeMillis()}.jpg")
+        return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }
+
+    suspend fun loadRecentDeviceMedia(
+        context: Context,
+        videosOnly: Boolean = false,
+        limit: Int = 120,
+    ): List<DeviceMediaItem> = withContext(Dispatchers.IO) {
+        val items = mutableListOf<DeviceMediaItem>()
+        val cr = context.contentResolver
+
+        if (!videosOnly) {
+            try {
+                val imgProjection = arrayOf(
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    MediaStore.Images.Media.DATE_ADDED,
+                )
+                cr.query(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    imgProjection,
+                    null,
+                    null,
+                    "${MediaStore.Images.Media.DATE_ADDED} DESC",
+                )?.use { cursor ->
+                    val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                    val nameIdx = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
+                    val dateIdx = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
+                    var count = 0
+                    while (cursor.moveToNext() && count < limit) {
+                        val id = cursor.getLong(idIdx)
+                        val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "IMG_$id.jpg" else "IMG_$id.jpg"
+                        val dateSec = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
+                        val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                        items.add(DeviceMediaItem(uri, name, isVideo = false, durationMs = 0L, dateAddedSec = dateSec))
+                        count++
+                    }
+                }
+            } catch (_: SecurityException) {
+            } catch (_: Exception) {
+            }
+        }
+
+        try {
+            val vidProjection = arrayOf(
+                MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.DISPLAY_NAME,
+                MediaStore.Video.Media.DATE_ADDED,
+                MediaStore.Video.Media.DURATION,
+            )
+            cr.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                vidProjection,
+                null,
+                null,
+                "${MediaStore.Video.Media.DATE_ADDED} DESC",
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                val nameIdx = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
+                val dateIdx = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED)
+                val durIdx = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+                var count = 0
+                while (cursor.moveToNext() && count < limit) {
+                    val id = cursor.getLong(idIdx)
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "VID_$id.mp4" else "VID_$id.mp4"
+                    val dateSec = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
+                    val durMs = if (durIdx >= 0) cursor.getLong(durIdx).coerceAtLeast(0L) else 0L
+                    val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                    items.add(DeviceMediaItem(uri, name, isVideo = true, durationMs = durMs, dateAddedSec = dateSec))
+                    count++
+                }
+            }
+        } catch (_: SecurityException) {
+        } catch (_: Exception) {
+        }
+
+        items.sortByDescending { it.dateAddedSec }
+        items.take(limit)
     }
 }

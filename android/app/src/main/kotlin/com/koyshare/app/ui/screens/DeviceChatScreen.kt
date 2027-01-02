@@ -122,6 +122,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.koyshare.app.MainViewModel
+import com.koyshare.app.ui.components.AttachmentBottomSheet
 import com.koyshare.app.ui.components.DeviceProfileDialog
 import com.koyshare.app.ui.components.ForwardPickerDialog
 import com.koyshare.app.ui.components.InAppMediaGalleryDialog
@@ -236,6 +237,7 @@ fun DeviceChatScreen(
     var browsingItems by remember { mutableStateOf<List<TransferItemEntity>>(emptyList()) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var showAttachmentSheet by remember { mutableStateOf(false) }
     var actionMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var editMsgTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var editMsgInput by remember { mutableStateOf("") }
@@ -745,7 +747,7 @@ fun DeviceChatScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(38.dp)) {
+                    IconButton(onClick = { showAttachmentSheet = true }, modifier = Modifier.size(38.dp)) {
                         Icon(Icons.Default.AttachFile, contentDescription = "Attach File", tint = cs.onSurfaceVariant)
                     }
                     IconButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.size(38.dp)) {
@@ -846,7 +848,7 @@ fun DeviceChatScreen(
                                     viewModel.sendText(device, text)
                                     textFieldState.clearText()
                                 } else {
-                                    filePicker.launch(arrayOf("image/*", "video/*"))
+                                    showAttachmentSheet = true
                                 }
                             },
                         contentAlignment = Alignment.Center,
@@ -1028,6 +1030,17 @@ fun DeviceChatScreen(
                 forwardTransferTarget = null
                 Toast.makeText(context, "Forwarding ${tr.fileName}...", Toast.LENGTH_SHORT).show()
             },
+        )
+    }
+
+    if (showAttachmentSheet) {
+        AttachmentBottomSheet(
+            onDismiss = { showAttachmentSheet = false },
+            onSendUris = { uris -> viewModel.sendFilesToDevice(device, uris, isFolder = false) },
+            onPickFiles = { filePicker.launch(arrayOf("*/*")) },
+            onPickFolder = { folderPicker.launch(null) },
+            onPickAudio = { filePicker.launch(arrayOf("audio/*")) },
+            onPickSystemGallery = { filePicker.launch(arrayOf("image/*", "video/*")) },
         )
     }
 

@@ -100,6 +100,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.koyshare.app.MainViewModel
+import com.koyshare.app.ui.components.AttachmentBottomSheet
 import com.koyshare.app.ui.components.ForwardPickerDialog
 import com.koyshare.app.ui.components.InlineAudioPlayerCard
 import com.koyshare.app.ui.components.InlineVoiceNoteCard
@@ -332,6 +333,7 @@ fun GroupChatScreen(
     var editGroupMsgTarget by remember { mutableStateOf<GroupMessageEntity?>(null) }
     var editGroupMsgInput by remember { mutableStateOf("") }
     var deleteGroupTransferTarget by remember { mutableStateOf<TransferEntity?>(null) }
+    var showAttachmentSheet by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
 
     LaunchedEffect(browsingTransfer) {
@@ -713,7 +715,7 @@ fun GroupChatScreen(
                         IconButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.size(36.dp)) {
                             Icon(Icons.Default.FolderOpen, contentDescription = "Folder", tint = cs.onSurfaceVariant, modifier = Modifier.size(21.dp))
                         }
-                        IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(38.dp)) {
+                        IconButton(onClick = { showAttachmentSheet = true }, modifier = Modifier.size(38.dp)) {
                             Icon(Icons.Default.AttachFile, contentDescription = "File", tint = cs.onSurfaceVariant, modifier = Modifier.size(22.dp))
                         }
                     }
@@ -783,6 +785,17 @@ fun GroupChatScreen(
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { groupCallPickerMode = null }) { Text("Cancel") } },
+        )
+    }
+
+    if (showAttachmentSheet) {
+        AttachmentBottomSheet(
+            onDismiss = { showAttachmentSheet = false },
+            onSendUris = { uris -> viewModel.sendFilesToGroup(group, uris, isFolder = false) },
+            onPickFiles = { filePicker.launch(arrayOf("*/*")) },
+            onPickFolder = { folderPicker.launch(null) },
+            onPickAudio = { filePicker.launch(arrayOf("audio/*")) },
+            onPickSystemGallery = { galleryPicker.launch(arrayOf("image/*", "video/*")) },
         )
     }
 
