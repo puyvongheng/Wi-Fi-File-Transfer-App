@@ -508,29 +508,6 @@ fun DevicesScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // Broadcast "All Devices" card
-        Card(
-            modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { onBroadcastClick() }),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-        ) {
-            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.Devices, contentDescription = null, tint = Color.White)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Send to All Online Devices", fontWeight = FontWeight.Bold)
-                    Text("$onlineCount device(s) ready", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
         if (filtered.isEmpty() && groups.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
