@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import tempfile
 
-from PySide6.QtCore import QEvent, QPoint, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QDragEnterEvent,
@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from windows.database.models import Device, DeviceGroup, GroupMessage, Message, Transfer
-from windows.ui.icons import create_device_avatar
+from windows.ui.icons import create_device_avatar, create_ui_icon
 from windows.ui.widgets.sidebar import ALL_DEVICES_ID, GROUP_ID_PREFIX
 from windows.ui.widgets.transfer_bubble import TransferBubbleWidget
 
@@ -295,8 +295,9 @@ class ConversationView(QWidget):
         hl.setContentsMargins(12, 8, 12, 8)
         hl.setSpacing(8)
 
-        self._btn_back = QPushButton("←")
+        self._btn_back = QPushButton("")
         self._btn_back.setFixedSize(36, 36)
+        self._btn_back.setIconSize(QSize(20, 20))
         self._btn_back.setToolTip("Back to devices")
         self._btn_back.setVisible(False)
         self._btn_back.clicked.connect(self.back_clicked.emit)
@@ -360,16 +361,18 @@ class ConversationView(QWidget):
         self._btn_info.clicked.connect(self.toggle_info_clicked.emit)
         self._btn_info.setVisible(False)
 
-        self._btn_size_mode = QPushButton("📱")
+        self._btn_size_mode = QPushButton("")
         self._btn_size_mode.setFixedSize(36, 36)
-        self._btn_size_mode.setStyleSheet("padding: 0; font-size: 15px; border-radius: 10px;")
+        self._btn_size_mode.setIconSize(QSize(19, 19))
+        self._btn_size_mode.setStyleSheet("padding: 0; border-radius: 10px;")
         self._btn_size_mode.setToolTip("Switch to Phone Size (420×760)")
         self._btn_size_mode.clicked.connect(self.window_size_toggled.emit)
         hl.addWidget(self._btn_size_mode)
 
-        self._btn_more = QPushButton("⋮")
+        self._btn_more = QPushButton("")
         self._btn_more.setFixedSize(36, 36)
-        self._btn_more.setStyleSheet("padding: 0; font-size: 18px; font-weight: 700; border-radius: 10px;")
+        self._btn_more.setIconSize(QSize(19, 19))
+        self._btn_more.setStyleSheet("padding: 0; border-radius: 10px;")
         self._btn_more.setToolTip("Actions: Send Files/Folder, Call, Video, Screen, Search, Info")
         self._btn_more.clicked.connect(self._show_header_menu)
         hl.addWidget(self._btn_more)
@@ -433,12 +436,13 @@ class ConversationView(QWidget):
         cl.setContentsMargins(14, 10, 14, 10)
         cl.setSpacing(8)
 
-        btn_attach = QPushButton("+")
-        btn_attach.setToolTip("Attach files")
-        btn_attach.setFixedSize(38, 38)
-        btn_attach.setStyleSheet("font-size: 18px; font-weight: 700; padding: 0; border-radius: 19px;")
-        btn_attach.clicked.connect(self._pick_files)
-        cl.addWidget(btn_attach)
+        self._btn_attach = QPushButton("")
+        self._btn_attach.setToolTip("Attach files")
+        self._btn_attach.setFixedSize(38, 38)
+        self._btn_attach.setIconSize(QSize(20, 20))
+        self._btn_attach.setStyleSheet("padding: 0; border-radius: 19px;")
+        self._btn_attach.clicked.connect(self._pick_files)
+        cl.addWidget(self._btn_attach)
 
         self._input = QLineEdit()
         self._input.setMinimumWidth(60)
@@ -449,30 +453,44 @@ class ConversationView(QWidget):
         self._input.installEventFilter(self)
         cl.addWidget(self._input, 1)
 
-        self._btn_paste = QPushButton("Paste")
+        self._btn_paste = QPushButton("")
+        self._btn_paste.setFixedSize(38, 38)
+        self._btn_paste.setIconSize(QSize(19, 19))
+        self._btn_paste.setStyleSheet("padding: 0; border-radius: 19px;")
         self._btn_paste.setToolTip("Paste text, screenshot, or files from clipboard")
         self._btn_paste.clicked.connect(self._on_paste_button_clicked)
         cl.addWidget(self._btn_paste)
 
-        self._btn_voice = QPushButton("Mic")
+        self._btn_voice = QPushButton("")
+        self._btn_voice.setFixedSize(38, 38)
+        self._btn_voice.setIconSize(QSize(19, 19))
+        self._btn_voice.setStyleSheet("padding: 0; border-radius: 19px;")
         self._btn_voice.setToolTip("Record / Stop & Send Voice Note")
         self._btn_voice.clicked.connect(lambda: self.voice_record_toggled.emit(self._device_id))
         cl.addWidget(self._btn_voice)
 
-        self._btn_send = QPushButton("Send")
+        self._btn_send = QPushButton("")
         self._btn_send.setObjectName("PrimaryButton")
+        self._btn_send.setFixedSize(40, 38)
+        self._btn_send.setIconSize(QSize(19, 19))
+        self._btn_send.setStyleSheet("padding: 0; border-radius: 19px;")
+        self._btn_send.setToolTip("Send message")
         self._btn_send.clicked.connect(self._send_text)
         cl.addWidget(self._btn_send)
         root.addWidget(composer)
 
         # Floating circular jump-to-bottom button (shown when scrolled up)
-        self._btn_jump_bottom = QPushButton("↓", self)
+        self._btn_jump_bottom = QPushButton("", self)
         self._btn_jump_bottom.setObjectName("PrimaryButton")
         self._btn_jump_bottom.setFixedSize(38, 38)
-        self._btn_jump_bottom.setStyleSheet("padding: 0; font-size: 17px; font-weight: 700; border-radius: 19px;")
+        self._btn_jump_bottom.setIconSize(QSize(20, 20))
+        self._btn_jump_bottom.setStyleSheet("padding: 0; border-radius: 19px;")
         self._btn_jump_bottom.setToolTip("Jump to latest message")
         self._btn_jump_bottom.setVisible(False)
         self._btn_jump_bottom.clicked.connect(lambda: self._scroll_to_bottom(force=True))
+
+        self._voice_recording = False
+        self._refresh_icons()
 
         # Floating full-pane Telegram-style drag-and-drop overlay
         self._drop_overlay = _DropOverlayWidget(self)
@@ -487,11 +505,27 @@ class ConversationView(QWidget):
     def current_device_id(self) -> str:
         return self._device_id
 
+    def _refresh_icons(self) -> None:
+        fg = "#E2E8F0" if self._is_dark else "#334155"
+        self._btn_back.setIcon(create_ui_icon("back", fg, 20))
+        self._btn_more.setIcon(create_ui_icon("more", fg, 20))
+        self._btn_size_mode.setIcon(create_ui_icon("desktop" if self._compact_mode else "phone", fg, 19))
+        self._btn_attach.setIcon(create_ui_icon("attach", fg, 20))
+        self._btn_paste.setIcon(create_ui_icon("paste", fg, 19))
+        if self._voice_recording:
+            self._btn_voice.setIcon(create_ui_icon("stop", "#FFFFFF", 18))
+        else:
+            self._btn_voice.setIcon(create_ui_icon("mic", fg, 19))
+        self._btn_send.setIcon(create_ui_icon("send", "#FFFFFF", 19))
+        self._btn_jump_bottom.setIcon(create_ui_icon("down", "#FFFFFF", 20))
+
     def set_voice_recording_state(self, recording: bool) -> None:
-        self._btn_voice.setText("Stop & Send" if recording else "Mic")
+        self._voice_recording = recording
+        self._btn_voice.setToolTip("Stop & Send Voice Note" if recording else "Record Voice Note")
         self._btn_voice.setObjectName("DangerButton" if recording else "")
         self._btn_voice.style().unpolish(self._btn_voice)
         self._btn_voice.style().polish(self._btn_voice)
+        self._refresh_icons()
 
     def _toggle_search_bar(self) -> None:
         show = not self._search_bar.isVisible()
@@ -540,31 +574,15 @@ class ConversationView(QWidget):
         narrow_composer = compact or (0 < self.width() < 520)
         if narrow_composer:
             self._msg_layout.setContentsMargins(8, 10, 8, 10)
-            self._btn_paste.setText("📋")
-            self._btn_paste.setFixedWidth(36)
-            if self._btn_voice.objectName() != "DangerButton":
-                self._btn_voice.setText("🎤")
-                self._btn_voice.setFixedWidth(36)
-            self._btn_send.setText("➤")
-            self._btn_send.setFixedWidth(38)
             bubble_max = max(240, min(380, self.width() - 44)) if self.width() > 0 else 320
             for b in self._bubbles.values():
                 b.set_compact_width(bubble_max)
         else:
             self._msg_layout.setContentsMargins(18, 14, 18, 14)
-            self._btn_paste.setText("Paste")
-            self._btn_paste.setMinimumWidth(0)
-            self._btn_paste.setMaximumWidth(16777215)
-            if self._btn_voice.objectName() != "DangerButton":
-                self._btn_voice.setText("Mic")
-                self._btn_voice.setMinimumWidth(0)
-                self._btn_voice.setMaximumWidth(16777215)
-            self._btn_send.setText("Send")
-            self._btn_send.setMinimumWidth(0)
-            self._btn_send.setMaximumWidth(16777215)
             for b in self._bubbles.values():
                 b.set_compact_width(380 if bool(b.property("mosaic")) else 460)
         self._sync_header_buttons()
+        self._refresh_icons()
 
     def _sync_header_buttons(self) -> None:
         # All header actions (Send Files/Folder, Call, Video, Screen, Search, Info, Edit Group)
@@ -584,7 +602,8 @@ class ConversationView(QWidget):
             b.setEnabled(self._current_online)
 
     def set_phone_size_active(self, is_phone: bool) -> None:
-        self._btn_size_mode.setText("🖥" if is_phone else "📱")
+        fg = "#E2E8F0" if self._is_dark else "#334155"
+        self._btn_size_mode.setIcon(create_ui_icon("desktop" if is_phone else "phone", fg, 19))
         self._btn_size_mode.setToolTip(
             "Switch to Full Size" if is_phone else "Switch to Phone Size (420×760)"
         )
@@ -1085,6 +1104,7 @@ class ConversationView(QWidget):
     def set_dark_mode(self, is_dark: bool) -> None:
         self._is_dark = is_dark
         self._drop_overlay.set_dark_mode(is_dark)
+        self._refresh_icons()
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)

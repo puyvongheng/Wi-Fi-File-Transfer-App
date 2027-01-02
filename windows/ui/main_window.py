@@ -194,7 +194,9 @@ class MainWindow(QMainWindow):
     def _apply_theme(self, mode: str) -> None:
         palette = resolve_palette(mode)
         self.setStyleSheet(build_stylesheet(palette))
-        self.conversation_view.set_dark_mode(palette.name == "dark")
+        is_dark = palette.name == "dark"
+        self.conversation_view.set_dark_mode(is_dark)
+        self.sidebar.set_dark_mode(is_dark)
 
     def _setup_tray(self, logo_pm) -> None:
         if not QSystemTrayIcon.isSystemTrayAvailable():

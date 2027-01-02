@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from windows.database.models import Device, DeviceGroup
-from windows.ui.icons import create_app_logo_pixmap, create_device_avatar
+from windows.ui.icons import create_app_logo_pixmap, create_device_avatar, create_ui_icon
 
 ALL_DEVICES_ID = "__all_devices__"
 GROUP_ID_PREFIX = "group:"
@@ -240,19 +240,23 @@ class SidebarWidget(QWidget):
         title_col.addWidget(self._self_lbl)
         brand.addLayout(title_col, 1)
 
-        self._btn_size_mode = QPushButton("📱")
+        self._btn_size_mode = QPushButton("")
         self._btn_size_mode.setToolTip("Switch to Phone Size (420×760)")
         self._btn_size_mode.setFixedSize(32, 32)
-        self._btn_size_mode.setStyleSheet("padding: 0; font-size: 15px; border-radius: 8px;")
+        self._btn_size_mode.setIconSize(QSize(18, 18))
+        self._btn_size_mode.setStyleSheet("padding: 0; border-radius: 8px;")
         self._btn_size_mode.clicked.connect(self.window_size_toggled.emit)
         brand.addWidget(self._btn_size_mode)
 
-        btn_refresh = QPushButton("↻")
-        btn_refresh.setToolTip("Refresh discovery")
-        btn_refresh.setFixedSize(32, 32)
-        btn_refresh.setStyleSheet("padding: 0; font-size: 16px; border-radius: 8px;")
-        btn_refresh.clicked.connect(self.refresh_clicked.emit)
-        brand.addWidget(btn_refresh)
+        self._btn_refresh = QPushButton("")
+        self._btn_refresh.setToolTip("Refresh discovery")
+        self._btn_refresh.setFixedSize(32, 32)
+        self._btn_refresh.setIconSize(QSize(18, 18))
+        self._btn_refresh.setStyleSheet("padding: 0; border-radius: 8px;")
+        self._btn_refresh.clicked.connect(self.refresh_clicked.emit)
+        brand.addWidget(self._btn_refresh)
+        self._is_dark = True
+        self._is_phone_size = False
         layout.addLayout(brand)
 
         # Live Wi-Fi SSID / Standard / GHz & Runtime MB/s Telemetry pill
@@ -383,20 +387,45 @@ class SidebarWidget(QWidget):
         layout.addWidget(self._empty_label)
 
         # Bottom navigation buttons
-        self._btn_history = QPushButton("Transfer History")
+        self._btn_history = QPushButton("  Transfer History")
         self._btn_history.setObjectName("NavButton")
+        self._btn_history.setIconSize(QSize(18, 18))
         self._btn_history.clicked.connect(lambda: self.nav_selected.emit("history"))
         layout.addWidget(self._btn_history)
 
-        self._btn_notify = QPushButton("Notifications")
+        self._btn_notify = QPushButton("  Notifications")
         self._btn_notify.setObjectName("NavButton")
+        self._btn_notify.setIconSize(QSize(18, 18))
         self._btn_notify.clicked.connect(lambda: self.nav_selected.emit("notifications"))
         layout.addWidget(self._btn_notify)
 
-        self._btn_settings = QPushButton("Settings")
+        self._btn_settings = QPushButton("  Settings")
         self._btn_settings.setObjectName("NavButton")
+        self._btn_settings.setIconSize(QSize(18, 18))
         self._btn_settings.clicked.connect(lambda: self.nav_selected.emit("settings"))
         layout.addWidget(self._btn_settings)
+
+        for b in (self._btn_all, self._btn_multi, self._btn_online):
+            b.setIconSize(QSize(18, 18))
+        self._btn_all.setText("  All Devices  (0 online)")
+        self._btn_multi.setText("  Send to Multiple Devices...")
+        self._btn_online.setText("  Add Contact by IP...")
+        self._refresh_icons()
+
+    def _refresh_icons(self) -> None:
+        fg = "#E2E8F0" if self._is_dark else "#334155"
+        self._btn_size_mode.setIcon(create_ui_icon("desktop" if self._is_phone_size else "phone", fg, 18))
+        self._btn_refresh.setIcon(create_ui_icon("refresh", fg, 18))
+        self._btn_all.setIcon(create_ui_icon("devices", fg, 18))
+        self._btn_multi.setIcon(create_ui_icon("multi_send", fg, 18))
+        self._btn_online.setIcon(create_ui_icon("add_ip", fg, 18))
+        self._btn_history.setIcon(create_ui_icon("history", fg, 18))
+        self._btn_notify.setIcon(create_ui_icon("notifications", fg, 18))
+        self._btn_settings.setIcon(create_ui_icon("settings", fg, 18))
+
+    def set_dark_mode(self, is_dark: bool) -> None:
+        self._is_dark = is_dark
+        self._refresh_icons()
 
     def set_compact_mode(self, compact: bool) -> None:
         if compact:
@@ -424,7 +453,9 @@ class SidebarWidget(QWidget):
         self._wifi_pill.setText(f"📶 {self._wifi_summary}\n↑ {tx_mbps:.1f} MB/s  ↓ {rx_mbps:.1f} MB/s")
 
     def set_phone_size_active(self, is_phone: bool) -> None:
-        self._btn_size_mode.setText("🖥" if is_phone else "📱")
+        self._is_phone_size = is_phone
+        fg = "#E2E8F0" if self._is_dark else "#334155"
+        self._btn_size_mode.setIcon(create_ui_icon("desktop" if is_phone else "phone", fg, 18))
         self._btn_size_mode.setToolTip(
             "Switch to Full Size" if is_phone else "Switch to Phone Size (420×760)"
         )

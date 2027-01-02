@@ -288,13 +288,15 @@ def test_windows_ui_headless_smoke(tmp_path: Path) -> None:
         window._toggle_phone_full_size()
         assert window._compact_mode is True
         assert window.width() <= 460
-        assert window.sidebar._btn_size_mode.text() == "🖥"
-        assert window.conversation_view._btn_size_mode.text() == "🖥"
+        assert not window.sidebar._btn_size_mode.icon().isNull()
+        assert not window.conversation_view._btn_size_mode.icon().isNull()
+        assert "Full Size" in window.sidebar._btn_size_mode.toolTip()
         window._toggle_phone_full_size()
         assert window._compact_mode is False
         assert window.width() >= 1020
-        assert window.sidebar._btn_size_mode.text() == "📱"
-        assert window.conversation_view._btn_size_mode.text() == "📱"
+        assert not window.sidebar._btn_size_mode.icon().isNull()
+        assert not window.conversation_view._btn_size_mode.icon().isNull()
+        assert "Phone Size" in window.sidebar._btn_size_mode.toolTip()
 
         # Exercise all pages & theme toggle
         window._on_nav_selected("history")
