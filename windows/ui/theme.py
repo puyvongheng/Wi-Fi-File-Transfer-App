@@ -268,8 +268,11 @@ def build_stylesheet(p: ThemePalette) -> str:
         border: 1px solid {transfer_in_border};
     }}
     QFrame#TransferCard[mosaic="true"] {{
+        background-color: transparent;
         border: none;
+        border-radius: 0px;
         padding: 0px;
+        margin: 0px;
     }}
     QLabel#DateDividerPill {{
         background-color: {divider_bg};

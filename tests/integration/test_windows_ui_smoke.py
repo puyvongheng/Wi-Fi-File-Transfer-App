@@ -489,8 +489,12 @@ def test_windows_media_album_mosaic_and_video_lightbox(tmp_path: Path) -> None:
     bubble.open_media_item_clicked.connect(lambda tid, idx: clicked_media.append((tid, idx)))
     try:
         assert len(bubble._tiles) == 5
+        assert bubble.property("mosaic") is True
+        assert bubble._root_layout.contentsMargins().isNull() is True
         assert bubble._mosaic_host.isHidden() is False
         assert bubble._header_widget.isHidden() is True
+        assert bubble._compact_stats_lbl.isHidden() is True
+        assert bubble._info_widget.isHidden() is True
         # Simulate clicking tile #2
         tile2 = bubble._tiles[2]
         ev = QMouseEvent(

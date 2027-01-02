@@ -116,6 +116,8 @@ class _MediaTileWidget(QWidget):
         tile_w: int,
         tile_h: int,
         overflow_count: int = 0,
+        radius: int = 8,
+        time_text: str = "",
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -124,6 +126,8 @@ class _MediaTileWidget(QWidget):
         self._tile_w = tile_w
         self._tile_h = tile_h
         self._overflow_count = overflow_count
+        self._radius = radius
+        self._time_text = time_text
         self._is_video = is_video_path(media_path)
         self._is_gif = is_gif_path(media_path)
         self._duration_ms = 0
@@ -145,21 +149,21 @@ class _MediaTileWidget(QWidget):
         elif media_path.is_file():
             pm = QPixmap(str(media_path))
             if not pm.isNull():
-                self._pixmap = crop_center_pixmap(pm, tile_w, tile_h, radius=8)
+                self._pixmap = crop_center_pixmap(pm, tile_w, tile_h, radius=self._radius)
 
     def _on_movie_frame(self, _frame_idx: int) -> None:
         if self._movie is None:
             return
         pm = self._movie.currentPixmap()
         if not pm.isNull():
-            self._pixmap = crop_center_pixmap(pm, self._tile_w, self._tile_h, radius=8)
+            self._pixmap = crop_center_pixmap(pm, self._tile_w, self._tile_h, radius=self._radius)
             self.update()
 
     def _on_video_thumb(self, pm: QPixmap, duration_ms: int) -> None:
         try:
             self._duration_ms = duration_ms
             if not pm.isNull():
-                self._pixmap = crop_center_pixmap(pm, self._tile_w, self._tile_h, radius=8)
+                self._pixmap = crop_center_pixmap(pm, self._tile_w, self._tile_h, radius=self._radius)
             self.update()
         except RuntimeError:
             pass
@@ -183,7 +187,7 @@ class _MediaTileWidget(QWidget):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         r = QRectF(0.0, 0.0, float(self.width()), float(self.height()))
         clip = QPainterPath()
-        clip.addRoundedRect(r, 8.0, 8.0)
+        clip.addRoundedRect(r, float(self._radius), float(self._radius))
         p.setClipPath(clip)
 
         if not self._pixmap.isNull():
@@ -233,6 +237,20 @@ class _MediaTileWidget(QWidget):
             )
             p.setBrush(QColor("#FFFFFF"))
             p.drawPolygon(tri)
+
+        # Bottom-right translucent timestamp pill for borderless completed media
+        if self._time_text:
+            tf = QFont("Segoe UI", 8, QFont.Weight.DemiBold)
+            p.setFont(tf)
+            tfm = p.fontMetrics()
+            tw = tfm.horizontalAdvance(self._time_text) + 12
+            th = 18
+            tr = QRectF(float(self.width() - tw - 6), float(self.height() - th - 6), float(tw), float(th))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 145))
+            p.drawRoundedRect(tr, 8.0, 8.0)
+            p.setPen(QColor("#FFFFFF"))
+            p.drawText(tr, Qt.AlignmentFlag.AlignCenter, self._time_text)
 
         p.end()
 
@@ -360,7 +378,9 @@ class TransferBubbleWidget(QFrame):
         root.addWidget(self._progress)
 
         # Detail & timestamp row
-        info_row = QHBoxLayout()
+        self._info_widget = QWidget()
+        info_row = QHBoxLayout(self._info_widget)
+        info_row.setContentsMargins(0, 0, 0, 0)
         self._detail_label = QLabel()
         self._detail_label.setObjectName("Muted")
         ts_str = datetime.fromtimestamp(transfer.created_at / 1000.0).strftime("%H:%M") if transfer.created_at else ""
@@ -368,7 +388,7 @@ class TransferBubbleWidget(QFrame):
         self._time_label.setObjectName("Muted")
         info_row.addWidget(self._detail_label, 1)
         info_row.addWidget(self._time_label)
-        root.addLayout(info_row)
+        root.addWidget(self._info_widget)
 
         # Action buttons (only shown while active/paused/retryable; Open File & Open in Explorer live in right-click menu)
         self._btn_container = QWidget()
@@ -427,8 +447,8 @@ class TransferBubbleWidget(QFrame):
                             break
         return paths
 
-    def _build_media_mosaic(self, media_paths: list[Path]) -> None:
-        sig = tuple(str(p) for p in media_paths)
+    def _build_media_mosaic(self, media_paths: list[Path], time_text: str = "") -> None:
+        sig = (tuple(str(p) for p in media_paths), time_text)
         if sig == self._mosaic_sig and self._tiles:
             return
         self._clear_mosaic()
@@ -439,8 +459,10 @@ class TransferBubbleWidget(QFrame):
             return
 
         # Telegram-inspired mosaic row specs: list of (start_idx, num_cols, tile_w, tile_h)
-        gap = 3
+        gap = 2
         max_w = 380
+        tile_radius = 12 if count == 1 else 8
+        last_visible_idx = min(count, 6) - 1
         rows_spec: list[tuple[int, int, int, int]]
         if count == 1:
             rows_spec = [(0, 1, max_w, 224)]
@@ -481,7 +503,16 @@ class TransferBubbleWidget(QFrame):
                 if idx >= count:
                     break
                 overflow = (count - 6) if (count > 6 and idx == 5) else 0
-                tile = _MediaTileWidget(media_paths[idx], idx, tw, th, overflow_count=overflow)
+                tile_time = time_text if idx == last_visible_idx else ""
+                tile = _MediaTileWidget(
+                    media_paths[idx],
+                    idx,
+                    tw,
+                    th,
+                    overflow_count=overflow,
+                    radius=tile_radius,
+                    time_text=tile_time,
+                )
                 tile.clicked.connect(lambda m_idx: self.open_media_item_clicked.emit(self.transfer_id, m_idx))
                 self._tiles.append(tile)
                 rl.addWidget(tile)
@@ -611,26 +642,41 @@ class TransferBubbleWidget(QFrame):
             self.style().unpolish(self)
             self.style().polish(self)
         if showing_mosaic:
-            self._build_media_mosaic(media_paths)
-            self._root_layout.setContentsMargins(0, 0, 0, 0)
-            self._root_layout.setSpacing(4)
-            caption = (
-                f"{transfer.file_name}  •  {stats_text}"
-                if len(media_paths) == 1
-                else f"{len(media_paths)} media  •  {stats_text}"
+            is_done = transfer.status == "completed"
+            self._build_media_mosaic(
+                media_paths,
+                time_text=self._time_label.text() if is_done else "",
             )
-            self._compact_stats_lbl.setText(caption)
-            self._compact_stats_lbl.setStyleSheet("padding: 0px 8px 6px 8px;")
-            self._compact_stats_lbl.setVisible(True)
+            self._root_layout.setContentsMargins(0, 0, 0, 0)
+            self._root_layout.setSpacing(0)
+            self.setMinimumWidth(0)
+            self.setMaximumWidth(380)
             self._header_widget.setVisible(False)
+            if is_done:
+                self._compact_stats_lbl.setStyleSheet("")
+                self._compact_stats_lbl.setVisible(False)
+                self._info_widget.setVisible(False)
+            else:
+                caption = (
+                    f"{transfer.file_name}  •  {stats_text}"
+                    if len(media_paths) == 1
+                    else f"{len(media_paths)} media  •  {stats_text}"
+                )
+                self._compact_stats_lbl.setText(caption)
+                self._compact_stats_lbl.setStyleSheet("padding: 4px 4px 2px 4px;")
+                self._compact_stats_lbl.setVisible(True)
+                self._info_widget.setVisible(True)
         else:
             self._clear_mosaic()
+            self.setMinimumWidth(310)
+            self.setMaximumWidth(460)
             self._root_layout.setContentsMargins(10, 10, 10, 10)
             self._root_layout.setSpacing(6)
             self._mosaic_host.setVisible(False)
             self._compact_stats_lbl.setStyleSheet("")
             self._compact_stats_lbl.setVisible(False)
             self._header_widget.setVisible(True)
+            self._info_widget.setVisible(True)
 
         self._btn_play_circle.setVisible(self._is_audio and is_openable)
         audio_cover = QPixmap()
