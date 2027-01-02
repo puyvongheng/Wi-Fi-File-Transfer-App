@@ -1249,6 +1249,15 @@ private fun TelegramMediaAlbumBubble(
                     TransferControlPill("Stop", Icons.Default.Stop, KoyFailedBg, KoyFailedText, onCancel)
                 }
             } else if (transfer.status in listOf("failed", "rejected", "cancelled")) {
+                if (transfer.errorMessage.isNotBlank()) {
+                    Text(
+                        text = transfer.errorMessage,
+                        color = KoyFailedText,
+                        fontSize = 11.sp,
+                        maxLines = 3,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

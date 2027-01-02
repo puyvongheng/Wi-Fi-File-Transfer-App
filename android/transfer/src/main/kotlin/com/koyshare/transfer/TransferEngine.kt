@@ -790,21 +790,36 @@ class TransferEngine(
         }
     }
 
-    private fun openSourceInputStream(uri: Uri): java.io.InputStream? {
+    private fun openSourceInputStream(uri: Uri): Pair<java.io.InputStream?, String> {
         if (uri.scheme == "file") {
-            val path = uri.path ?: return null
+            val path = uri.path ?: return null to "empty file path"
             val f = File(path)
-            if (f.exists() && f.isFile) return FileInputStream(f)
+            if (f.exists() && f.isFile) {
+                return try {
+                    FileInputStream(f) to ""
+                } catch (e: Exception) {
+                    null to "${e.javaClass.simpleName}: ${e.message}"
+                }
+            }
+            return null to "File not found or unreadable: $path"
         }
+        var lastErr = "openInputStream returned null"
         try {
-            appContext.contentResolver.openInputStream(uri)?.let { return it }
-        } catch (_: Exception) {
+            appContext.contentResolver.openInputStream(uri)?.let { return it to "" }
+        } catch (e: Exception) {
+            lastErr = "${e.javaClass.simpleName}: ${e.message}"
         }
         try {
             appContext.contentResolver.openFileDescriptor(uri, "r")?.let { pfd ->
-                return ParcelFileDescriptor.AutoCloseInputStream(pfd)
+                return ParcelFileDescriptor.AutoCloseInputStream(pfd) to ""
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            lastErr = "${e.javaClass.simpleName}: ${e.message}"
+        }
+        try {
+            appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.createInputStream()?.let { return it to "" }
+        } catch (e: Exception) {
+            lastErr = "${e.javaClass.simpleName}: ${e.message}"
         }
         try {
             @Suppress("DEPRECATION")
@@ -815,14 +830,15 @@ class TransferEngine(
                     if (idx >= 0 && !c.isNull(idx)) {
                         val f = File(c.getString(idx))
                         if (f.exists() && f.isFile && f.canRead()) {
-                            return FileInputStream(f)
+                            return FileInputStream(f) to ""
                         }
                     }
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            lastErr = "${e.javaClass.simpleName}: ${e.message}"
         }
-        return null
+        return null to lastErr
     }
 
     fun sendUrisToMultiple(
@@ -994,6 +1010,7 @@ class TransferEngine(
             ),
         )
         emitProgress(entity, TransferStatus.QUEUED, 0.0, 0.0)
+        var totalSent = 0L
 
         try {
             semaphore.withPermit {
@@ -1067,7 +1084,6 @@ class TransferEngine(
                     ).coerceIn(KspConstants.MIN_CHUNK_SIZE_BYTES, KspConstants.MAX_CHUNK_SIZE_BYTES)
                     val skipChecksum = !settings.verifySha256 || acceptJson.optBoolean("skip_checksum", false)
 
-                    var totalSent = 0L
                     val transferStartNs = System.nanoTime()
                     var winStart = transferStartNs
                     var winBytes = 0L
@@ -1092,7 +1108,8 @@ class TransferEngine(
 
                         val digest = if (skipChecksum) null else MessageDigest.getInstance("SHA-256")
                         var itemBytesSent = 0L
-                        openSourceInputStream(item.uri)?.use { rawInput ->
+                        val (openedStream, openErr) = openSourceInputStream(item.uri)
+                        (openedStream ?: throw IllegalStateException("Cannot open media (${item.relativePath}): $openErr")).use { rawInput ->
                             val input = java.io.BufferedInputStream(rawInput, 2 * 1024 * 1024)
                             val freeSendBufs = Channel<ByteArray>(capacity = 3)
                             repeat(3) { freeSendBufs.trySend(ByteArray(chunkSize)) }
@@ -1183,7 +1200,7 @@ class TransferEngine(
                                 sendQueue.close()
                                 freeSendBufs.close()
                             }
-                        } ?: throw IllegalStateException("Cannot open URI: ${item.uri}")
+                        }
 
                         val shaHex = digest?.digest()?.joinToString("") { "%02x".format(it) }.orEmpty()
                         conn.flush()
@@ -1247,9 +1264,9 @@ class TransferEngine(
                 is java.net.ConnectException,
                 is java.net.NoRouteToHostException,
                 -> "Cannot reach ${peer.name} (${peer.host}:${peer.port}). Allow TCP 47890 in Windows Firewall."
-                else -> e.message ?: "Transfer error"
+                else -> "${e.javaClass.simpleName}: ${e.message ?: "Transfer error"}"
             }
-            finishTransfer(entity, TransferStatus.FAILED, msg)
+            finishTransfer(entity.copy(transferredBytes = totalSent), TransferStatus.FAILED, msg)
         } finally {
             controls.remove(transferId)
             _activeCount.value = controls.size

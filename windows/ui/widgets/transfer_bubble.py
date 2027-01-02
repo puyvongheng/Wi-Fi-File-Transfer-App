@@ -283,7 +283,7 @@ class TransferBubbleWidget(QFrame):
         self.setObjectName("TransferCard")
         self.setProperty("direction", transfer.direction)
         self.setProperty("mosaic", False)
-        self.setMinimumWidth(310)
+        self.setMinimumWidth(220)
         self.setMaximumWidth(460)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -417,6 +417,9 @@ class TransferBubbleWidget(QFrame):
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_context_menu)
         self.update_transfer(transfer, items=self._items)
+
+    def set_compact_width(self, max_width: int) -> None:
+        self.setMaximumWidth(max(220, max_width))
 
     def _clear_mosaic(self) -> None:
         for t in self._tiles:
@@ -670,7 +673,7 @@ class TransferBubbleWidget(QFrame):
                 self._info_widget.setVisible(True)
         else:
             self._clear_mosaic()
-            self.setMinimumWidth(310)
+            self.setMinimumWidth(220)
             self.setMaximumWidth(460)
             self._root_layout.setContentsMargins(10, 10, 10, 10)
             self._root_layout.setSpacing(6)

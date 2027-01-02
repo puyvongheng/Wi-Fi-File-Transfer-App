@@ -530,11 +530,32 @@ class ConversationView(QWidget):
     def set_compact_mode(self, compact: bool) -> None:
         self._compact_mode = compact
         self._btn_back.setVisible(compact)
-        self._btn_paste.setText("📋" if compact else "Paste")
-        self._btn_paste.setFixedWidth(36 if compact else 0)
-        if not compact:
+        if compact:
+            self._msg_layout.setContentsMargins(8, 10, 8, 10)
+            self._btn_paste.setText("📋")
+            self._btn_paste.setFixedWidth(36)
+            if self._btn_voice.objectName() != "DangerButton":
+                self._btn_voice.setText("🎤")
+                self._btn_voice.setFixedWidth(36)
+            self._btn_send.setText("➤")
+            self._btn_send.setFixedWidth(38)
+            bubble_max = max(240, self.width() - 44)
+            for b in self._bubbles.values():
+                b.set_compact_width(bubble_max)
+        else:
+            self._msg_layout.setContentsMargins(18, 14, 18, 14)
+            self._btn_paste.setText("Paste")
             self._btn_paste.setMinimumWidth(0)
             self._btn_paste.setMaximumWidth(16777215)
+            if self._btn_voice.objectName() != "DangerButton":
+                self._btn_voice.setText("Mic")
+                self._btn_voice.setMinimumWidth(0)
+                self._btn_voice.setMaximumWidth(16777215)
+            self._btn_send.setText("Send")
+            self._btn_send.setMinimumWidth(0)
+            self._btn_send.setMaximumWidth(16777215)
+            for b in self._bubbles.values():
+                b.set_compact_width(380 if bool(b.property("mosaic")) else 460)
         self._sync_header_buttons()
 
     def _sync_header_buttons(self) -> None:
@@ -970,6 +991,8 @@ class ConversationView(QWidget):
         bubble.seek_audio_requested.connect(self.seek_audio_requested.emit)
         bubble.forward_clicked.connect(self.forward_transfer_requested.emit)
         bubble.delete_clicked.connect(self.delete_transfer_requested.emit)
+        if self._compact_mode:
+            bubble.set_compact_width(max(240, self.width() - 44))
         self._bubbles[transfer.transfer_id] = bubble
         if transfer.direction == "outgoing":
             hl.addStretch()

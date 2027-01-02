@@ -866,12 +866,16 @@ object MediaHelper {
         val items = mutableListOf<DeviceMediaItem>()
         val cr = context.contentResolver
 
+        @Suppress("DEPRECATION")
+        val dataCol = MediaStore.MediaColumns.DATA
+
         if (!videosOnly) {
             try {
                 val imgProjection = arrayOf(
                     MediaStore.Images.Media._ID,
                     MediaStore.Images.Media.DISPLAY_NAME,
                     MediaStore.Images.Media.DATE_ADDED,
+                    dataCol,
                 )
                 cr.query(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -883,12 +887,19 @@ object MediaHelper {
                     val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
                     val nameIdx = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
                     val dateIdx = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
+                    val dataIdx = cursor.getColumnIndex(dataCol)
                     var count = 0
                     while (cursor.moveToNext() && count < limit) {
                         val id = cursor.getLong(idIdx)
                         val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "IMG_$id.jpg" else "IMG_$id.jpg"
                         val dateSec = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
-                        val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                        val directPath = if (dataIdx >= 0 && !cursor.isNull(dataIdx)) cursor.getString(dataIdx) else null
+                        val directFile = if (!directPath.isNullOrBlank()) File(directPath) else null
+                        val uri = if (directFile != null && directFile.exists() && directFile.isFile && directFile.canRead()) {
+                            Uri.fromFile(directFile)
+                        } else {
+                            ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                        }
                         items.add(DeviceMediaItem(uri, name, isVideo = false, durationMs = 0L, dateAddedSec = dateSec))
                         count++
                     }
@@ -904,6 +915,7 @@ object MediaHelper {
                 MediaStore.Video.Media.DISPLAY_NAME,
                 MediaStore.Video.Media.DATE_ADDED,
                 MediaStore.Video.Media.DURATION,
+                dataCol,
             )
             cr.query(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
@@ -916,13 +928,20 @@ object MediaHelper {
                 val nameIdx = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
                 val dateIdx = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED)
                 val durIdx = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+                val dataIdx = cursor.getColumnIndex(dataCol)
                 var count = 0
                 while (cursor.moveToNext() && count < limit) {
                     val id = cursor.getLong(idIdx)
                     val name = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "VID_$id.mp4" else "VID_$id.mp4"
                     val dateSec = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
                     val durMs = if (durIdx >= 0) cursor.getLong(durIdx).coerceAtLeast(0L) else 0L
-                    val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                    val directPath = if (dataIdx >= 0 && !cursor.isNull(dataIdx)) cursor.getString(dataIdx) else null
+                    val directFile = if (!directPath.isNullOrBlank()) File(directPath) else null
+                    val uri = if (directFile != null && directFile.exists() && directFile.isFile && directFile.canRead()) {
+                        Uri.fromFile(directFile)
+                    } else {
+                        ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                    }
                     items.add(DeviceMediaItem(uri, name, isVideo = true, durationMs = durMs, dateAddedSec = dateSec))
                     count++
                 }

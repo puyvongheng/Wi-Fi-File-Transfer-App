@@ -353,8 +353,12 @@ class MainWindow(QMainWindow):
             target_h = 760
             scr = self.screen()
             if scr is not None:
-                target_h = min(760, max(560, scr.availableGeometry().height() - 60))
-            self.resize(420, target_h)
+                avail = scr.availableGeometry()
+                target_h = min(760, max(560, avail.height() - 60))
+                self.resize(420, target_h)
+                self.move(max(avail.left(), avail.right() - 420 - 12), avail.top() + 24)
+            else:
+                self.resize(420, target_h)
         self._update_responsive_layout()
 
     def _update_responsive_layout(self) -> None:
