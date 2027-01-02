@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +50,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,6 +87,7 @@ import com.koyshare.database.TransferEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -219,7 +225,7 @@ fun SettingsScreen(
                                     .clickable { onClearCover() }
                                     .padding(horizontal = 10.dp, vertical = 5.dp),
                             ) {
-                                Text("Remove", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(strings.remove, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         Row(
@@ -231,8 +237,8 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Icon(Icons.Default.CameraAlt, contentDescription = "Edit Cover", tint = Color.White, modifier = Modifier.size(13.dp))
-                            Text("Edit Cover", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Default.CameraAlt, contentDescription = strings.editCover, tint = Color.White, modifier = Modifier.size(13.dp))
+                            Text(strings.editCover, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -292,7 +298,7 @@ fun SettingsScreen(
                         ) {
                             Text(deviceName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                             Text(
-                                "Auto-backed up • Survives reinstall",
+                                strings.autoBackedUp,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = KoyOnline,
                                 fontWeight = FontWeight.SemiBold,
@@ -303,7 +309,7 @@ fun SettingsScreen(
                                 onClick = onClearAvatar,
                                 modifier = Modifier.padding(top = 24.dp),
                                 shape = RoundedCornerShape(12.dp),
-                            ) { Text("Clear", fontSize = 11.sp) }
+                            ) { Text(strings.clearLabel, fontSize = 11.sp) }
                         }
                     }
 
@@ -333,7 +339,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = nameInput,
                         onValueChange = { nameInput = it },
-                        label = { Text("Nickname / Device Name") },
+                        label = { Text(strings.nicknameLabel) },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -341,8 +347,8 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = bioInput,
                         onValueChange = { if (it.length <= 160) bioInput = it },
-                        label = { Text("Bio / About (Highlighted on profile)") },
-                        placeholder = { Text("e.g. Designer • Phnom Penh • Fast Wi-Fi 6") },
+                        label = { Text(strings.bioLabel) },
+                        placeholder = { Text(strings.bioPlaceholder) },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 2,
@@ -350,110 +356,85 @@ fun SettingsScreen(
                     Button(
                         onClick = {
                             onProfileSave(nameInput, bioInput)
-                            Toast.makeText(context, "Profile saved & backed up", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, strings.profileSavedToast, Toast.LENGTH_SHORT).show()
                         },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Save Profile (Sync & Auto-Backup)") }
+                    ) { Text(strings.saveProfile) }
+                }
+            }
+        }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(strings.languageLabel, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = if (language == "km") "ភាសាខ្មែរ (Khmer)" else "English",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                "EN",
-                                fontSize = 12.sp,
-                                fontWeight = if (language == "en") FontWeight.Bold else FontWeight.Normal,
-                                color = if (language == "en") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Switch(
-                                checked = language == "km",
-                                onCheckedChange = { onLanguageChange(if (it) "km" else "en") },
-                            )
-                            Text(
-                                "ខ្មែរ",
-                                fontSize = 12.sp,
-                                fontWeight = if (language == "km") FontWeight.Bold else FontWeight.Normal,
-                                color = if (language == "km") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+        // Appearance Section (Material 3 Segmented Button style matching reference)
+        ModernSettingsSection(
+            title = strings.secAppearance,
+            icon = Icons.Default.Palette,
+            tint = KoyBlue,
+        ) {
+            Text(
+                strings.themeModeLabel,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            val themeOptions = listOf(
+                "system" to strings.themeSystem,
+                "dark" to strings.themeDark,
+                "light" to strings.themeLight,
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                themeOptions.forEachIndexed { index, (key, label) ->
+                    SegmentedButton(
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = themeOptions.size,
+                        ),
+                        onClick = { onThemeChange(key) },
+                        selected = themeMode == key,
+                        label = { Text(label, maxLines = 1) },
+                    )
+                }
+            }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(strings.themeSystem, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = "${strings.themeLabel} • Auto",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = themeMode == "system",
-                            onCheckedChange = { onThemeChange(if (it) "system" else "dark") },
-                        )
-                    }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (themeMode == "light") strings.themeLight else strings.themeDark,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = when (themeMode) {
-                                    "system" -> strings.themeSystem
-                                    "light" -> strings.themeLight
-                                    else -> strings.themeDark
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = themeMode == "dark",
-                            onCheckedChange = { onThemeChange(if (it) "dark" else "light") },
-                        )
-                    }
+            Text(
+                strings.languageLabel,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            val langOptions = listOf(
+                "en" to "English",
+                "km" to "ភាសាខ្មែរ",
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                langOptions.forEachIndexed { index, (key, label) ->
+                    SegmentedButton(
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = langOptions.size,
+                        ),
+                        onClick = { onLanguageChange(key) },
+                        selected = language == key,
+                        label = { Text(label, maxLines = 1) },
+                    )
                 }
             }
         }
 
         // Transfer & Speed Section
-        ModernSettingsSection(title = "Transfer & Speed", icon = Icons.Default.Speed, tint = KoyBlue) {
+        ModernSettingsSection(title = strings.secTransferSpeed, icon = Icons.Default.Speed, tint = KoyBlue) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingIconBadge(Icons.Default.Folder, KoyBlue)
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Download Folder", fontWeight = FontWeight.SemiBold)
+                        Text(strings.downloadFolder, fontWeight = FontWeight.SemiBold)
                         Text(downloadLocation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onChooseCustomFolder, shape = RoundedCornerShape(12.dp)) { Text("Change Folder") }
+                    Button(onClick = onChooseCustomFolder, shape = RoundedCornerShape(12.dp)) { Text(strings.changeFolder) }
                     if (isCustomFolder) {
-                        OutlinedButton(onClick = onResetToPublicDownloads, shape = RoundedCornerShape(12.dp)) { Text("Reset") }
+                        OutlinedButton(onClick = onResetToPublicDownloads, shape = RoundedCornerShape(12.dp)) { Text(strings.reset) }
                     }
                 }
             }
@@ -463,51 +444,51 @@ fun SettingsScreen(
             ModernSettingToggle(
                 icon = Icons.Default.Speed,
                 tint = KoyOnline,
-                title = "Verify SHA-256 Checksum",
-                subtitle = "Turn OFF for maximum Wi-Fi 6 / LAN transfer speed",
+                title = strings.verifySha256Title,
+                subtitle = strings.verifySha256Sub,
                 checked = verifySha256,
             ) { verifySha256 = it; settings.verifySha256 = it }
 
             ModernSettingToggle(
                 icon = Icons.Default.Security,
                 tint = KoyIndigo,
-                title = "Auto-accept from trusted devices",
-                subtitle = "Start transfers immediately from trusted contacts",
+                title = strings.autoAcceptTitle,
+                subtitle = strings.autoAcceptSub,
                 checked = autoAcceptTrusted,
             ) { autoAcceptTrusted = it; settings.autoAcceptTrusted = it }
 
             ModernSettingToggle(
                 icon = Icons.Default.Security,
                 tint = Color(0xFFF59E0B),
-                title = "Ask before receiving",
-                subtitle = "Show confirmation prompt for untrusted devices",
+                title = strings.askBeforeTitle,
+                subtitle = strings.askBeforeSub,
                 checked = askBefore,
             ) { askBefore = it; settings.askBeforeReceiving = it }
         }
 
         // Discovery & Background Section
-        ModernSettingsSection(title = "Discovery & Background", icon = Icons.Default.Wifi, tint = KoyOnline) {
+        ModernSettingsSection(title = strings.secDiscoveryBg, icon = Icons.Default.Wifi, tint = KoyOnline) {
             ModernSettingToggle(
                 icon = Icons.Default.Wifi,
                 tint = KoyOnline,
-                title = "Auto-discovery (NSD + UDP + Bridge)",
-                subtitle = "Automatically find nearby devices & relay across USB/Hotspot",
+                title = strings.autoDiscoveryTitle,
+                subtitle = strings.autoDiscoverySub,
                 checked = autoDiscovery,
             ) { autoDiscovery = it; settings.autoDiscovery = it }
 
             ModernSettingToggle(
                 icon = Icons.Default.Notifications,
                 tint = KoyBlue,
-                title = "Transfer notifications",
-                subtitle = "Show live speed and completion alerts",
+                title = strings.notificationsTitle,
+                subtitle = strings.notificationsSub,
                 checked = notifications,
             ) { notifications = it; settings.notificationsEnabled = it }
 
             ModernSettingToggle(
                 icon = Icons.Default.BatteryChargingFull,
                 tint = KoyIndigo,
-                title = "Keep active in background",
-                subtitle = "Stay reachable & keep Bridge Relay running when minimized",
+                title = strings.keepBgTitle,
+                subtitle = strings.keepBgSub,
                 checked = keepAliveBg,
             ) {
                 keepAliveBg = it
@@ -535,20 +516,20 @@ fun SettingsScreen(
                                 ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
                             )
                         } catch (_: Exception) {
-                            Toast.makeText(context, "Open Battery settings for KOY SHARE", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, strings.batteryToast, Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Allow Background Battery (HONOR / Vivo / Android)") }
+            ) { Text(strings.allowBatteryBtn) }
         }
 
         // Online / WAN & Video Calls Section
-        ModernSettingsSection(title = "Network, IP & Calls", icon = Icons.Default.Public, tint = KoyIndigo) {
-            Text("Network Mode", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+        ModernSettingsSection(title = strings.secNetworkCalls, icon = Icons.Default.Public, tint = KoyIndigo) {
+            Text(strings.networkMode, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("local" to "Local (LAN)", "online" to "Online / VPN").forEach { (key, label) ->
+                listOf("local" to strings.networkLocal, "online" to strings.networkOnline).forEach { (key, label) ->
                     FilterChip(
                         selected = networkMode == key,
                         onClick = { onNetworkModeChange(key) },
@@ -557,17 +538,17 @@ fun SettingsScreen(
                 }
             }
 
-            Text("Video Call Quality", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+            Text(strings.videoCallQuality, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(
-                    "auto" to "Auto",
+                    "auto" to strings.qualityAuto,
                     "720p30" to "720p@30",
                     "480p20" to "480p@20",
                     "360p12" to "360p@12",
-                    "audio_only" to "Audio Only",
+                    "audio_only" to strings.audioOnly,
                 ).forEach { (key, label) ->
                     FilterChip(
                         selected = callQualityMode == key,
@@ -580,14 +561,14 @@ fun SettingsScreen(
             ModernSettingToggle(
                 icon = Icons.Default.Public,
                 tint = KoyBlue,
-                title = "Encrypted UDP media (Port 47892)",
-                subtitle = "Low-latency calls with automatic TLS fallback",
+                title = strings.udpMediaTitle,
+                subtitle = strings.udpMediaSub,
                 checked = preferUdpMedia,
             ) { onPreferUdpChange(it) }
 
             if (reachableAddresses.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                Text("My IP Addresses", fontWeight = FontWeight.SemiBold)
+                Text(strings.myIpAddresses, fontWeight = FontWeight.SemiBold)
                 reachableAddresses.take(4).forEach { (label, ep) ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -599,21 +580,21 @@ fun SettingsScreen(
                         }
                         IconButton(onClick = {
                             clipboard.setText(androidx.compose.ui.text.AnnotatedString(ep))
-                            Toast.makeText(context, "Copied $ep", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "${strings.copiedPrefix} $ep", Toast.LENGTH_SHORT).show()
                         }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = KoyBlue)
+                            Icon(Icons.Default.ContentCopy, contentDescription = strings.copy, tint = KoyBlue)
                         }
                     }
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-            Text("Add Contact by IP", fontWeight = FontWeight.SemiBold)
+            Text(strings.addContactByIp, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = remoteHostInput,
                     onValueChange = { remoteHostInput = it },
-                    label = { Text("IP / Host") },
+                    label = { Text(strings.ipHostLabel) },
                     placeholder = { Text("192.168.1.50") },
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
@@ -622,7 +603,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = remotePortInput,
                     onValueChange = { remotePortInput = it.filter { ch -> ch.isDigit() } },
-                    label = { Text("Port") },
+                    label = { Text(strings.portLabel) },
                     shape = RoundedCornerShape(14.dp),
                     singleLine = true,
                     modifier = Modifier.size(width = 88.dp, height = 64.dp),
@@ -646,10 +627,10 @@ fun SettingsScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Connect & Add Contact") }
+            ) { Text(strings.connectAndAddContact) }
 
             if (remotePeers.isNotEmpty()) {
-                Text("Saved IP Contacts", fontWeight = FontWeight.SemiBold)
+                Text(strings.savedIpContacts, fontWeight = FontWeight.SemiBold)
                 remotePeers.forEach { entry ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -660,7 +641,7 @@ fun SettingsScreen(
                             Text("${entry.host}:${entry.port}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         OutlinedButton(onClick = { onRemoveRemotePeer(entry.host, entry.port) }, shape = RoundedCornerShape(10.dp)) {
-                            Text("Remove")
+                            Text(strings.remove)
                         }
                     }
                 }
@@ -684,23 +665,23 @@ fun SettingsScreen(
         }
         ModernSettingsSection(title = strings.secTransferStats, icon = Icons.Default.BarChart, tint = KoyOnline) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatMiniTile("Completed", "${completedTransfers.size}", Modifier.weight(1f))
-                StatMiniTile("Total Sent", FormatUtils.formatBytes(sentBytes), Modifier.weight(1f))
-                StatMiniTile("Received", FormatUtils.formatBytes(recvBytes), Modifier.weight(1f))
+                StatMiniTile(strings.statCompleted, "${completedTransfers.size}", Modifier.weight(1f))
+                StatMiniTile(strings.statTotalSent, FormatUtils.formatBytes(sentBytes), Modifier.weight(1f))
+                StatMiniTile(strings.statReceived, FormatUtils.formatBytes(recvBytes), Modifier.weight(1f))
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatMiniTile("Avg Speed", FormatUtils.formatSpeed(avgSpeed), Modifier.weight(1f))
-                StatMiniTile("Peak Speed", FormatUtils.formatSpeed(peakSpeed), Modifier.weight(1f))
+                StatMiniTile(strings.statAvgSpeed, FormatUtils.formatSpeed(avgSpeed), Modifier.weight(1f))
+                StatMiniTile(strings.statPeakSpeed, FormatUtils.formatSpeed(peakSpeed), Modifier.weight(1f))
             }
         }
 
         // About Section
-        ModernSettingsSection(title = "About KOY SHARE", icon = Icons.Default.Info, tint = Color(0xFF94A3B8)) {
+        ModernSettingsSection(title = strings.secAbout, icon = Icons.Default.Info, tint = Color(0xFF94A3B8)) {
             Text("KOY SHARE v1.0.0", fontWeight = FontWeight.Bold)
-            Text("Protocol: KSP/1.0 over TLS 1.3 (ECDSA P-256) + Bridge Relay", style = MaterialTheme.typography.bodySmall)
-            Text("Key ID: ${PathSanitizer.formatFingerprintShort(fingerprint)}", style = MaterialTheme.typography.bodySmall)
+            Text(strings.aboutProtocol, style = MaterialTheme.typography.bodySmall)
+            Text("${strings.aboutKeyId}: ${PathSanitizer.formatFingerprintShort(fingerprint)}", style = MaterialTheme.typography.bodySmall)
             Text(
-                "Offline local-network sharing — no cloud, no accounts, no tracking.",
+                strings.aboutTagline,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
