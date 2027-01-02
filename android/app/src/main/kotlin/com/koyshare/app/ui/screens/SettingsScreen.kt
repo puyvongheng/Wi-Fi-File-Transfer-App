@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -434,6 +435,40 @@ fun SettingsScreen(
                     Button(onClick = onChooseCustomFolder, shape = RoundedCornerShape(12.dp)) { Text(strings.changeFolder) }
                     if (isCustomFolder) {
                         OutlinedButton(onClick = onResetToPublicDownloads, shape = RoundedCornerShape(12.dp)) { Text(strings.reset) }
+                    }
+                }
+                if (!isCustomFolder) {
+                    Spacer(Modifier.height(4.dp))
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onChooseCustomFolder() },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, KoyBlue.copy(alpha = 0.45f)),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.FolderOpen,
+                                contentDescription = null,
+                                tint = KoyBlue,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(strings.restoreOldFiles, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text(
+                                    strings.restoreOldFilesHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }

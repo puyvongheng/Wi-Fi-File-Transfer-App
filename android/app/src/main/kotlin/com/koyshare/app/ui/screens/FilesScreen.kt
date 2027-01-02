@@ -265,28 +265,6 @@ fun FilesScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(strings.receivedFiles, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    downloadLocation,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (isCustomFolder) {
-                TextButton(onClick = onResetFolder, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                    Text(strings.reset, fontSize = 12.sp)
-                }
-            }
-            OutlinedButton(onClick = onChangeFolder, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-                Text(strings.changeFolder, fontSize = 12.sp)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
@@ -300,7 +278,7 @@ fun FilesScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
@@ -329,34 +307,6 @@ fun FilesScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
-
-        if (!isCustomFolder) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onChangeFolder() },
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, KoyBlue.copy(alpha = 0.45f)),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null, tint = KoyBlue, modifier = Modifier.size(22.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(strings.restoreOldFiles, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(
-                            strings.restoreOldFilesHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
 
         if (filteredEntries.isEmpty() && activeTransfers.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
