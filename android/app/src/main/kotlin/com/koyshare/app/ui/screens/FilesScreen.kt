@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,10 +43,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +69,7 @@ import com.koyshare.app.util.appStrings
 import com.koyshare.core.model.FormatUtils
 import com.koyshare.database.TransferEntity
 import com.koyshare.database.TransferItemEntity
+import kotlinx.coroutines.launch
 
 private sealed class ReceivedEntry(val key: String) {
     data class FolderTransfer(
@@ -239,15 +244,35 @@ fun FilesScreen(
         result
     }
 
-    val filteredEntries = remember(entries, searchQuery, selectedCategory) {
+    val filterOptions = remember(strings.langCode) {
+        listOf(
+            "all" to strings.filterAll,
+            "folders" to strings.filterFolders,
+            "photos" to strings.filterPhotos,
+            "videos" to strings.filterVideos,
+            "audio" to strings.filterAudio,
+            "apks" to strings.filterApks,
+            "docs" to strings.filterDocs,
+        )
+    }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { filterOptions.size })
+    val pagerScope = rememberCoroutineScope()
+    val chipScrollState = rememberScrollState()
+    LaunchedEffect(pagerState.currentPage) {
+        selectedCategory = filterOptions[pagerState.currentPage].first
+        val approxTarget = (pagerState.currentPage * 140 - 120).coerceAtLeast(0)
+        chipScrollState.animateScrollTo(approxTarget)
+    }
+
+    fun entriesForCategory(category: String): List<ReceivedEntry> {
         val q = searchQuery.trim().lowercase()
-        entries.filter { entry ->
+        return entries.filter { entry ->
             val name = when (entry) {
                 is ReceivedEntry.FolderTransfer -> entry.displayTitle
                 is ReceivedEntry.SingleFile -> entry.fileName
             }
             val matchesSearch = q.isEmpty() || name.lowercase().contains(q)
-            val matchesCategory = when (selectedCategory) {
+            val matchesCategory = when (category) {
                 "folders" -> entry is ReceivedEntry.FolderTransfer
                 "photos" -> entry is ReceivedEntry.SingleFile && MediaHelper.isImageFile(entry.fileName)
                 "videos" -> entry is ReceivedEntry.SingleFile && MediaHelper.isVideoFile(entry.fileName)
@@ -283,41 +308,47 @@ fun FilesScreen(
         )
         Spacer(Modifier.height(8.dp))
 
-        val filterOptions = listOf(
-            "all" to strings.filterAll,
-            "folders" to strings.filterFolders,
-            "photos" to strings.filterPhotos,
-            "videos" to strings.filterVideos,
-            "audio" to strings.filterAudio,
-            "apks" to strings.filterApks,
-            "docs" to strings.filterDocs,
-        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(chipScrollState),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            filterOptions.forEach { (key, label) ->
+            filterOptions.forEachIndexed { idx, (key, label) ->
                 FilterChip(
-                    selected = selectedCategory == key,
-                    onClick = { selectedCategory = key },
+                    selected = pagerState.currentPage == idx,
+                    onClick = {
+                        selectedCategory = key
+                        pagerScope.launch { pagerState.animateScrollToPage(idx) }
+                    },
                     label = { Text(label) },
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
 
-        if (filteredEntries.isEmpty() && activeTransfers.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    "${strings.noReceivedFiles}\n$downloadLocation",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { page ->
+            val pageCategory = filterOptions[page].first
+            val filteredEntries = remember(entries, searchQuery, pageCategory) {
+                entriesForCategory(pageCategory)
             }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (activeTransfers.isNotEmpty()) {
+            val showActive = pageCategory == "all" && activeTransfers.isNotEmpty()
+            if (filteredEntries.isEmpty() && !showActive) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "${strings.noReceivedFiles}\n$downloadLocation",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (showActive) {
                     val failedItems = activeTransfers.filter { it.status in setOf("failed", "cancelled", "rejected") }
                     item(key = "hdr_active_transfers") {
                         Row(
@@ -559,6 +590,7 @@ fun FilesScreen(
                     }
                 }
             }
+        }
         }
     }
 
