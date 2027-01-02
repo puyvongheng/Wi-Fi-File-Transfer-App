@@ -11,6 +11,8 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QImage,
+    QImageIOHandler,
+    QImageReader,
     QMovie,
     QPainter,
     QPainterPath,
@@ -470,7 +472,24 @@ class TransferBubbleWidget(QFrame):
         last_visible_idx = min(count, 6) - 1
         rows_spec: list[tuple[int, int, int, int]]
         if count == 1:
-            rows_spec = [(0, 1, max_w, 224)]
+            tile_h = 224
+            try:
+                reader = QImageReader(str(media_paths[0]))
+                reader.setAutoTransform(True)
+                sz = reader.size()
+                if sz.isValid() and sz.width() > 0 and sz.height() > 0:
+                    w, h = sz.width(), sz.height()
+                    if reader.transformation() in (
+                        QImageIOHandler.Transformation.TransformationRotate90,
+                        QImageIOHandler.Transformation.TransformationRotate270,
+                        QImageIOHandler.Transformation.TransformationMirrorAndRotate90,
+                        QImageIOHandler.Transformation.TransformationFlipAndRotate90,
+                    ):
+                        w, h = h, w
+                    tile_h = max(140, min(440, int(round(max_w * (h / float(w))))))
+            except Exception:
+                tile_h = 224
+            rows_spec = [(0, 1, max_w, tile_h)]
         elif count == 2:
             rows_spec = [(0, 2, (max_w - gap) // 2, 176)]
         elif count == 3:

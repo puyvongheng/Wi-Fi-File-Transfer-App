@@ -1,5 +1,6 @@
 package com.koyshare.transfer
 
+import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -791,19 +792,59 @@ class TransferEngine(
     }
 
     private fun openSourceInputStream(uri: Uri): Pair<java.io.InputStream?, String> {
+        var lastErr = "openInputStream returned null"
         if (uri.scheme == "file") {
-            val path = uri.path ?: return null to "empty file path"
-            val f = File(path)
-            if (f.exists() && f.isFile) {
-                return try {
-                    FileInputStream(f) to ""
+            val rawPath = uri.path
+            if (rawPath.isNullOrBlank()) return null to "empty file path"
+            try {
+                val f = File(rawPath)
+                if (f.isFile) return FileInputStream(f) to ""
+            } catch (e: Exception) {
+                lastErr = "${e.javaClass.simpleName}: ${e.message}"
+            }
+            val decodedPath = try {
+                Uri.decode(uri.encodedPath ?: rawPath)
+            } catch (_: Exception) {
+                rawPath
+            }
+            if (decodedPath != rawPath) {
+                try {
+                    val f = File(decodedPath)
+                    if (f.isFile) return FileInputStream(f) to ""
                 } catch (e: Exception) {
-                    null to "${e.javaClass.simpleName}: ${e.message}"
+                    lastErr = "${e.javaClass.simpleName}: ${e.message}"
                 }
             }
-            return null to "File not found or unreadable: $path"
+            try {
+                appContext.contentResolver.openInputStream(uri)?.let { return it to "" }
+            } catch (e: Exception) {
+                lastErr = "${e.javaClass.simpleName}: ${e.message}"
+            }
+            try {
+                val filesUri = MediaStore.Files.getContentUri("external")
+                @Suppress("DEPRECATION")
+                val dataCol = MediaStore.MediaColumns.DATA
+                val candidates = listOf(rawPath, decodedPath).distinct()
+                for (candidate in candidates) {
+                    appContext.contentResolver.query(
+                        filesUri,
+                        arrayOf(MediaStore.MediaColumns._ID),
+                        "$dataCol = ?",
+                        arrayOf(candidate),
+                        null,
+                    )?.use { c ->
+                        if (c.moveToFirst()) {
+                            val id = c.getLong(0)
+                            val msUri = ContentUris.withAppendedId(filesUri, id)
+                            appContext.contentResolver.openInputStream(msUri)?.let { return it to "" }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                lastErr = "${e.javaClass.simpleName}: ${e.message}"
+            }
+            return null to lastErr
         }
-        var lastErr = "openInputStream returned null"
         try {
             appContext.contentResolver.openInputStream(uri)?.let { return it to "" }
         } catch (e: Exception) {

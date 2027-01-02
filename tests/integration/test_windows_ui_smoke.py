@@ -66,9 +66,10 @@ def test_windows_ui_headless_smoke(tmp_path: Path) -> None:
         window._on_device_selected(f"group:{grp.id}")
         assert window.conversation_view.current_device_id() == f"group:{grp.id}"
         assert window.conversation_view._input.isEnabled() is True
-        assert window.conversation_view._btn_call_audio.isHidden() is False
-        assert window.conversation_view._btn_call_video.isHidden() is False
-        assert window.conversation_view._btn_call_screen.isHidden() is False
+        assert window.conversation_view._btn_more.isHidden() is False
+        assert window.conversation_view._btn_call_audio.isHidden() is True
+        assert window.conversation_view._btn_call_video.isHidden() is True
+        assert window.conversation_view._btn_call_screen.isHidden() is True
 
         # Offline device mode: input must still remain enabled and accept typing
         offline_dev = Device(
@@ -105,12 +106,28 @@ def test_windows_ui_headless_smoke(tmp_path: Path) -> None:
         assert window.conversation_view._input.text() == "hi"
         window.conversation_view._input.clear()
 
-        assert window.conversation_view._btn_call_audio.isHidden() is False
-        assert window.conversation_view._btn_call_video.isHidden() is False
-        assert window.conversation_view._btn_call_screen.isHidden() is False
+        assert window.conversation_view._btn_more.isHidden() is False
+        assert window.conversation_view._btn_call_audio.isHidden() is True
+        assert window.conversation_view._btn_call_video.isHidden() is True
+        assert window.conversation_view._btn_call_screen.isHidden() is True
         assert window.conversation_view._btn_call_audio.isEnabled() is True
         assert window.conversation_view._btn_call_video.isEnabled() is True
         assert window.conversation_view._btn_call_screen.isEnabled() is True
+        # Window must smoothly resize down to 720x1080 split-screen and 420x760 phone size
+        window.resize(720, 1080)
+        window._update_responsive_layout()
+        app.processEvents()
+        assert window.width() <= 720
+        assert window.minimumWidth() <= 420
+        assert window._medium_mode is True
+        window.resize(420, 760)
+        window._update_responsive_layout()
+        app.processEvents()
+        assert window.width() <= 420
+        assert window._compact_mode is True
+        window.resize(1240, 780)
+        window._update_responsive_layout()
+        app.processEvents()
         window._on_transfer_updated(tr)
 
         # Verify outgoing message status transitions: pending -> delivered -> seen

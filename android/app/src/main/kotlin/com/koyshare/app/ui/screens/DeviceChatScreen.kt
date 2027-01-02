@@ -28,9 +28,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -1135,6 +1137,7 @@ private fun TelegramMediaAlbumBubble(
         border = null,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(gap),
@@ -1143,7 +1146,8 @@ private fun TelegramMediaAlbumBubble(
                     1 -> {
                         MediaMosaicTile(
                             item = mediaItems[0],
-                            modifier = Modifier.fillMaxWidth().height(210.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            fitAspectRatio = true,
                             onClick = { onOpenMedia(0) },
                         )
                     }
@@ -1199,6 +1203,24 @@ private fun TelegramMediaAlbumBubble(
                             )
                         }
                     }
+                }
+            }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .clickable { onLongClick() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = "More",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
 
@@ -1277,11 +1299,17 @@ private fun MediaMosaicTile(
     item: MediaGalleryItem,
     modifier: Modifier,
     overflowCount: Int = 0,
+    fitAspectRatio: Boolean = false,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val thumb by produceState<Bitmap?>(initialValue = null, item.pathOrUri) {
-        value = MediaHelper.loadThumbnailBitmap(context, item.pathOrUri, item.fileName, 480)
+    val thumb by produceState<Bitmap?>(initialValue = null, item.pathOrUri, fitAspectRatio) {
+        value = MediaHelper.loadThumbnailBitmap(
+            context,
+            item.pathOrUri,
+            item.fileName,
+            if (fitAspectRatio) 720 else 480,
+        )
     }
     val durationMs by produceState(initialValue = 0L, item.pathOrUri, item.isVideo) {
         value = if (item.isVideo) MediaHelper.loadVideoDurationMs(context, item.pathOrUri) else 0L
@@ -1289,8 +1317,20 @@ private fun MediaMosaicTile(
     val isGif = MediaHelper.isGifFile(item.fileName)
 
     val cs = MaterialTheme.colorScheme
+    val tileModifier = if (fitAspectRatio) {
+        val ratio = if (thumb != null && thumb!!.height > 0) {
+            (thumb!!.width.toFloat() / thumb!!.height.toFloat()).coerceIn(0.48f, 1.85f)
+        } else {
+            1.35f
+        }
+        modifier
+            .heightIn(min = 140.dp, max = 440.dp)
+            .aspectRatio(ratio)
+    } else {
+        modifier
+    }
     Box(
-        modifier = modifier
+        modifier = tileModifier
             .background(cs.surfaceContainerHighest)
             .clickable { onClick() },
     ) {
@@ -1298,7 +1338,7 @@ private fun MediaMosaicTile(
             Image(
                 bitmap = thumb!!.asImageBitmap(),
                 contentDescription = item.fileName,
-                contentScale = ContentScale.Crop,
+                contentScale = if (fitAspectRatio) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1424,14 +1464,31 @@ private fun SlateFileTransferCard(
             Spacer(Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = transfer.fileName,
-                    color = cs.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        text = transfer.fileName,
+                        color = cs.onSurface,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = onLongClick,
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.MoreVert,
+                            contentDescription = "More",
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = formatTransferStatsLine(transfer),

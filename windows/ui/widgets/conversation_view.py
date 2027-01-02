@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -260,6 +261,7 @@ class ConversationView(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("ChatPane")
+        self.setMinimumWidth(0)
         self.setAcceptDrops(True)
         self._device_id: str = ALL_DEVICES_ID
         self._compact_mode: bool = False
@@ -301,6 +303,7 @@ class ConversationView(QWidget):
         hl.addWidget(self._btn_back)
 
         self._profile_btn = QWidget()
+        self._profile_btn.setMinimumWidth(0)
         self._profile_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._profile_btn.setToolTip("Click to view device profile & info")
         p_layout = QHBoxLayout(self._profile_btn)
@@ -315,22 +318,25 @@ class ConversationView(QWidget):
         title_col.setSpacing(1)
         self._title = QLabel("All Devices")
         self._title.setStyleSheet("font-size: 15px; font-weight: 700;")
+        self._title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self._subtitle = QLabel("Send files to every online device simultaneously")
         self._subtitle.setObjectName("Muted")
+        self._subtitle.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         title_col.addWidget(self._title)
         title_col.addWidget(self._subtitle)
         p_layout.addLayout(title_col, 1)
 
         hl.addWidget(self._profile_btn, 1)
 
+        # Keep hidden action buttons for compatibility; all actions live in the ⋮ header menu
         self._btn_send_files = QPushButton("Send Files")
         self._btn_send_files.setObjectName("PrimaryButton")
         self._btn_send_files.clicked.connect(self._pick_files)
-        hl.addWidget(self._btn_send_files)
+        self._btn_send_files.setVisible(False)
 
         self._btn_send_folder = QPushButton("Send Folder")
         self._btn_send_folder.clicked.connect(self._pick_folder)
-        hl.addWidget(self._btn_send_folder)
+        self._btn_send_folder.setVisible(False)
 
         self._btn_call_audio = QPushButton("Call")
         self._btn_call_video = QPushButton("Video")
@@ -340,21 +346,19 @@ class ConversationView(QWidget):
         self._btn_call_screen.clicked.connect(lambda: self.call_requested.emit(self._device_id, "screen"))
         for b in (self._btn_call_audio, self._btn_call_video, self._btn_call_screen):
             b.setVisible(False)
-            hl.addWidget(b)
 
         self._btn_edit_group = QPushButton("Edit Group")
         self._btn_edit_group.setVisible(False)
         self._btn_edit_group.clicked.connect(self._emit_edit_group)
-        hl.addWidget(self._btn_edit_group)
 
         self._btn_search = QPushButton("Search")
         self._btn_search.setToolTip("Search messages & files")
         self._btn_search.clicked.connect(self._toggle_search_bar)
-        hl.addWidget(self._btn_search)
+        self._btn_search.setVisible(False)
 
         self._btn_info = QPushButton("Info")
         self._btn_info.clicked.connect(self.toggle_info_clicked.emit)
-        hl.addWidget(self._btn_info)
+        self._btn_info.setVisible(False)
 
         self._btn_size_mode = QPushButton("📱")
         self._btn_size_mode.setFixedSize(36, 36)
@@ -365,7 +369,8 @@ class ConversationView(QWidget):
 
         self._btn_more = QPushButton("⋮")
         self._btn_more.setFixedSize(36, 36)
-        self._btn_more.setToolTip("More actions")
+        self._btn_more.setStyleSheet("padding: 0; font-size: 18px; font-weight: 700; border-radius: 10px;")
+        self._btn_more.setToolTip("Actions: Send Files/Folder, Call, Video, Screen, Search, Info")
         self._btn_more.clicked.connect(self._show_header_menu)
         hl.addWidget(self._btn_more)
         root.addWidget(header)
@@ -392,6 +397,7 @@ class ConversationView(QWidget):
 
         # Scrollable messages area
         self._scroll = QScrollArea()
+        self._scroll.setMinimumWidth(0)
         self._scroll.setWidgetResizable(True)
         self._scroll.setAcceptDrops(True)
         self._scroll.viewport().setAcceptDrops(True)
@@ -435,6 +441,7 @@ class ConversationView(QWidget):
         cl.addWidget(btn_attach)
 
         self._input = QLineEdit()
+        self._input.setMinimumWidth(60)
         self._input.setAcceptDrops(False)
         self._input.setPlaceholderText("Write a message to this device...")
         self._input.returnPressed.connect(self._send_text)
@@ -530,7 +537,8 @@ class ConversationView(QWidget):
     def set_compact_mode(self, compact: bool) -> None:
         self._compact_mode = compact
         self._btn_back.setVisible(compact)
-        if compact:
+        narrow_composer = compact or (0 < self.width() < 520)
+        if narrow_composer:
             self._msg_layout.setContentsMargins(8, 10, 8, 10)
             self._btn_paste.setText("📋")
             self._btn_paste.setFixedWidth(36)
@@ -539,7 +547,7 @@ class ConversationView(QWidget):
                 self._btn_voice.setFixedWidth(36)
             self._btn_send.setText("➤")
             self._btn_send.setFixedWidth(38)
-            bubble_max = max(240, self.width() - 44)
+            bubble_max = max(240, min(380, self.width() - 44)) if self.width() > 0 else 320
             for b in self._bubbles.values():
                 b.set_compact_width(bubble_max)
         else:
@@ -559,17 +567,20 @@ class ConversationView(QWidget):
         self._sync_header_buttons()
 
     def _sync_header_buttons(self) -> None:
-        is_all = self._device_id == ALL_DEVICES_ID
-        is_group = self._device_id.startswith(GROUP_ID_PREFIX)
-        desktop = not self._compact_mode
-        self._btn_send_files.setVisible(desktop)
-        self._btn_send_folder.setVisible(desktop)
-        self._btn_search.setVisible(desktop)
-        self._btn_info.setVisible(desktop)
-        self._btn_edit_group.setVisible(desktop and is_group)
-        show_calls = desktop and (not is_all)
+        # All header actions (Send Files/Folder, Call, Video, Screen, Search, Info, Edit Group)
+        # are consolidated inside the ⋮ menu button so the window can resize freely to narrow widths.
+        for b in (
+            self._btn_send_files,
+            self._btn_send_folder,
+            self._btn_search,
+            self._btn_info,
+            self._btn_edit_group,
+            self._btn_call_audio,
+            self._btn_call_video,
+            self._btn_call_screen,
+        ):
+            b.setVisible(False)
         for b in (self._btn_call_audio, self._btn_call_video, self._btn_call_screen):
-            b.setVisible(show_calls)
             b.setEnabled(self._current_online)
 
     def set_phone_size_active(self, is_phone: bool) -> None:

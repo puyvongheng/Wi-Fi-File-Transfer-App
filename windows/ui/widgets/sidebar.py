@@ -202,8 +202,8 @@ class SidebarWidget(QWidget):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("Sidebar")
-        self.setMinimumWidth(260)
-        self.setMaximumWidth(340)
+        self.setMinimumWidth(210)
+        self.setMaximumWidth(290)
         self._devices: list[Device] = []
         self._groups: list[DeviceGroup] = []
         self._summaries: dict[str, tuple[str, int, int]] = {}
@@ -403,8 +403,8 @@ class SidebarWidget(QWidget):
             self.setMinimumWidth(0)
             self.setMaximumWidth(16777215)
         else:
-            self.setMinimumWidth(260)
-            self.setMaximumWidth(340)
+            self.setMinimumWidth(210)
+            self.setMaximumWidth(290)
 
     def _tick_wifi_telemetry(self) -> None:
         import time as _time

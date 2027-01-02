@@ -105,7 +105,7 @@ class MainWindow(QMainWindow):
         self.controller = controller
         self.setWindowTitle("KOY SHARE")
         self.resize(1240, 780)
-        self.setMinimumSize(380, 520)
+        self.setMinimumSize(360, 480)
         self.setAcceptDrops(True)
         self._compact_mode = False
         self._medium_mode = False
@@ -132,6 +132,7 @@ class MainWindow(QMainWindow):
 
         # Column 2: Stacked center views
         self.stack = QStackedWidget()
+        self.stack.setMinimumWidth(0)
         self.conversation_view = ConversationView()
         self.history_view = TransferHistoryView()
         self.notification_view = NotificationCenterView()
@@ -141,6 +142,8 @@ class MainWindow(QMainWindow):
             avatar_path=controller.avatars.get_self_avatar_path(),
             cover_path=controller.avatars.get_self_cover_path(),
         )
+        for page in (self.conversation_view, self.history_view, self.notification_view, self.settings_view):
+            page.setMinimumWidth(0)
         self._active_profile_dialog: DeviceProfileDialog | None = None
 
         self.stack.addWidget(self.conversation_view)  # 0
@@ -343,7 +346,7 @@ class MainWindow(QMainWindow):
         self.info_panel.setVisible(self._user_info_visible)
 
     def _toggle_phone_full_size(self) -> None:
-        if self._compact_mode or self.width() < 720:
+        if self._compact_mode or self.width() < 640:
             self.showMaximized()
             if self.width() < 1020:
                 self.resize(1240, 780)
@@ -363,7 +366,7 @@ class MainWindow(QMainWindow):
 
     def _update_responsive_layout(self) -> None:
         w = self.width()
-        if w < 720:
+        if w < 640:
             self._compact_mode = True
             self._medium_mode = False
             self.sidebar.set_compact_mode(True)
