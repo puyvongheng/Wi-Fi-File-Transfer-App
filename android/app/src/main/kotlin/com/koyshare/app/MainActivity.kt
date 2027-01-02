@@ -361,6 +361,8 @@ class MainActivity : ComponentActivity() {
                                         preselectedGroupMembers = ids
                                         showCreateGroupDialog = true
                                     },
+                                    onSendFilesToDevices = vm::sendFilesToSelectedDevices,
+                                    onSendTextToDevices = vm::sendTextToSelectedDevices,
                                     avatarRevision = avatarRevision,
                                     latestMessages = latestDeviceMessages,
                                     unreadDeviceCounts = unreadDeviceCounts,

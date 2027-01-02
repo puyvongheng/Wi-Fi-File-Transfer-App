@@ -3,6 +3,8 @@ package com.koyshare.app.ui.screens
 import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -34,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -103,6 +106,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.koyshare.app.ui.components.AttachmentBottomSheet
 import com.koyshare.app.ui.components.DeviceProfileDialog
 import com.koyshare.app.ui.theme.ChatBubbleOutEnd
 import com.koyshare.app.ui.theme.ChatBubbleOutStart
@@ -139,6 +143,8 @@ fun DevicesScreen(
     onEditGroup: (DeviceGroupEntity) -> Unit = {},
     onDeleteGroup: (String) -> Unit = {},
     onCreateGroupFromDevices: (List<String>) -> Unit = {},
+    onSendFilesToDevices: (deviceIds: List<String>, uris: List<Uri>, isFolder: Boolean) -> Unit = { _, _, _ -> },
+    onSendTextToDevices: (deviceIds: List<String>, text: String) -> Unit = { _, _ -> },
     avatarRevision: Long = 0L,
     latestMessages: Map<String, DeviceLastMessage> = emptyMap(),
     unreadDeviceCounts: Map<String, Int> = emptyMap(),
@@ -205,6 +211,29 @@ fun DevicesScreen(
     var renameTarget by remember { mutableStateOf<DeviceEntity?>(null) }
     var renameInput by remember { mutableStateOf("") }
     var actionGroup by remember { mutableStateOf<DeviceGroupEntity?>(null) }
+    var showMultiAttachSheet by remember { mutableStateOf(false) }
+    var pendingSendDeviceIds by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    val multiFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty() && pendingSendDeviceIds.isNotEmpty()) {
+            onSendFilesToDevices(pendingSendDeviceIds, uris, false)
+            Toast.makeText(context, "Sending ${uris.size} file(s) to ${pendingSendDeviceIds.size} device(s)", Toast.LENGTH_SHORT).show()
+            selectMode = false
+            selectedIds.clear()
+        }
+    }
+    val multiFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        if (treeUri != null && pendingSendDeviceIds.isNotEmpty()) {
+            onSendFilesToDevices(pendingSendDeviceIds, listOf(treeUri), true)
+            Toast.makeText(context, "Sending folder to ${pendingSendDeviceIds.size} device(s)", Toast.LENGTH_SHORT).show()
+            selectMode = false
+            selectedIds.clear()
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
         if (selectMode) {
@@ -229,6 +258,19 @@ fun DevicesScreen(
                     selectedIds.addAll(filtered.map { it.id })
                 }) {
                     Icon(Icons.Default.SelectAll, contentDescription = "Select All")
+                }
+                IconButton(
+                    enabled = selectedIds.isNotEmpty(),
+                    onClick = {
+                        pendingSendDeviceIds = selectedIds.toList()
+                        showMultiAttachSheet = true
+                    },
+                ) {
+                    Icon(
+                        Icons.Default.AttachFile,
+                        contentDescription = if (strings.langCode == "km") "ផ្ញើឯកសារទៅឧបករណ៍ដែលបានជ្រើស" else "Send files to selected devices",
+                        tint = if (selectedIds.isNotEmpty()) KoyBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 IconButton(
                     enabled = selectedIds.isNotEmpty(),
@@ -867,6 +909,34 @@ fun DevicesScreen(
                 }
             }
         }
+    }
+
+    if (showMultiAttachSheet && pendingSendDeviceIds.isNotEmpty()) {
+        AttachmentBottomSheet(
+            onDismiss = { showMultiAttachSheet = false },
+            onSendUris = { uris ->
+                onSendFilesToDevices(pendingSendDeviceIds, uris, false)
+                Toast.makeText(context, "Sending ${uris.size} item(s) to ${pendingSendDeviceIds.size} device(s)", Toast.LENGTH_SHORT).show()
+                selectMode = false
+                selectedIds.clear()
+            },
+            onSendFolderUri = { uri ->
+                onSendFilesToDevices(pendingSendDeviceIds, listOf(uri), true)
+                Toast.makeText(context, "Sending folder to ${pendingSendDeviceIds.size} device(s)", Toast.LENGTH_SHORT).show()
+                selectMode = false
+                selectedIds.clear()
+            },
+            onSendText = { body ->
+                onSendTextToDevices(pendingSendDeviceIds, body)
+                Toast.makeText(context, "Sent to ${pendingSendDeviceIds.size} device(s)", Toast.LENGTH_SHORT).show()
+                selectMode = false
+                selectedIds.clear()
+            },
+            onPickFiles = { multiFilePicker.launch(arrayOf("*/*")) },
+            onPickFolder = { multiFolderPicker.launch(null) },
+            onPickAudio = { multiFilePicker.launch(arrayOf("audio/*")) },
+            onPickSystemGallery = { multiFilePicker.launch(arrayOf("image/*", "video/*")) },
+        )
     }
 }
 

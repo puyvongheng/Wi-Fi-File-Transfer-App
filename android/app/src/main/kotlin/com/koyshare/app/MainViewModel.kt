@@ -523,6 +523,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun sendTextToSelectedDevices(deviceIds: List<String>, text: String) {
+        val body = text.trim()
+        if (body.isEmpty()) return
+        val targetSet = deviceIds.toSet()
+        val peers = devices.value.filter { it.id in targetSet }.map { it.toDiscovered() }
+        peers.forEach { peer ->
+            app.transferEngine.sendTextMessage(peer, body)
+        }
+    }
+
     fun updateTheme(mode: String) {
         settings.themeMode = mode
         _themeMode.value = mode
