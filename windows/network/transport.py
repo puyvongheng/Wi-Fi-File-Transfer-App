@@ -73,6 +73,9 @@ class TcpTlsConnection:
         self._closed = False
         self._hdr_buf = bytearray(FRAME_HEADER_SIZE)
         self._hdr_mv = memoryview(self._hdr_buf)
+        self._chunk_hdr_buf = bytearray(CHUNK_HEADER_SIZE)
+        self._chunk_hdr_mv = memoryview(self._chunk_hdr_buf)
+        self._send_buf = bytearray()
 
         try:
             peer = ssl_sock.getpeername()
@@ -105,6 +108,20 @@ class TcpTlsConnection:
             for part in parts:
                 if part:
                     self._sock.sendall(part)
+
+    def _sendall_combined_sync(self, hdr: bytes, chunk: bytes | memoryview) -> None:
+        with self._write_lock:
+            if self._closed:
+                raise ConnectionResetError("Connection closed")
+            hdr_len = len(hdr)
+            total = hdr_len + len(chunk)
+            if len(self._send_buf) < total:
+                self._send_buf = bytearray(total)
+            mv = memoryview(self._send_buf)
+            mv[:hdr_len] = hdr
+            if chunk:
+                mv[hdr_len:total] = chunk
+            self._sock.sendall(mv[:total])
 
     def _recv_exact_into_sync(self, mv: memoryview, total: int) -> None:
         received = 0
@@ -146,6 +163,46 @@ class TcpTlsConnection:
                 payload=payload,
             )
 
+    def _recv_frame_or_chunk_sync(
+        self, chunk_buf: bytearray
+    ) -> tuple[str, Frame | tuple[int, int, int]]:
+        with self._read_lock:
+            self._recv_exact_into_sync(self._hdr_mv, FRAME_HEADER_SIZE)
+            magic, version, frame_type_val, flags, sequence, length = FRAME_HEADER_STRUCT.unpack(self._hdr_buf)
+            if magic != FRAME_MAGIC:
+                raise ProtocolError(f"Invalid frame magic: {magic!r}")
+            if version != PROTOCOL_VERSION:
+                raise ProtocolError(f"Unsupported protocol version: {version}")
+            if length > MAX_FRAME_PAYLOAD_BYTES:
+                raise ProtocolError(f"Payload length {length} exceeds limit {MAX_FRAME_PAYLOAD_BYTES}")
+            try:
+                frame_type = FrameType(frame_type_val)
+            except ValueError as exc:
+                raise ProtocolError(f"Unknown frame type: {frame_type_val}") from exc
+            if frame_type == FrameType.FILE_CHUNK and length >= CHUNK_HEADER_SIZE:
+                data_len = length - CHUNK_HEADER_SIZE
+                if data_len <= len(chunk_buf):
+                    self._recv_exact_into_sync(self._chunk_hdr_mv, CHUNK_HEADER_SIZE)
+                    item_index, offset = CHUNK_HEADER_STRUCT.unpack(self._chunk_hdr_buf)
+                    if data_len > 0:
+                        self._recv_exact_into_sync(memoryview(chunk_buf)[:data_len], data_len)
+                    return ("chunk", (item_index, offset, data_len))
+            if length > 0:
+                payload_buf = bytearray(length)
+                self._recv_exact_into_sync(memoryview(payload_buf), length)
+                payload = bytes(payload_buf)
+            else:
+                payload = b""
+            return (
+                "frame",
+                Frame(
+                    frame_type=frame_type,
+                    flags=flags,
+                    sequence=sequence,
+                    payload=payload,
+                ),
+            )
+
     async def send_json(self, frame_type: FrameType, payload: dict) -> None:
         data = encode_json_frame(frame_type, payload, sequence=self._next_seq())
         loop = asyncio.get_running_loop()
@@ -157,7 +214,7 @@ class TcpTlsConnection:
         await loop.run_in_executor(_IO_EXECUTOR, self._sendall_sync, data)
 
     async def send_file_chunk(self, item_index: int, offset: int, chunk: bytes) -> None:
-        """High-speed FILE_CHUNK write directly through OpenSSL C SSL_write (GIL released)."""
+        """High-speed FILE_CHUNK write directly through OpenSSL C SSL_write (single TLS record, GIL released)."""
         payload_len = CHUNK_HEADER_SIZE + len(chunk)
         hdr = FRAME_HEADER_STRUCT.pack(
             FRAME_MAGIC,
@@ -168,7 +225,7 @@ class TcpTlsConnection:
             payload_len,
         ) + CHUNK_HEADER_STRUCT.pack(item_index, offset)
         loop = asyncio.get_running_loop()
-        await loop.run_in_executor(_IO_EXECUTOR, self._sendall_sync, hdr, chunk)
+        await loop.run_in_executor(_IO_EXECUTOR, self._sendall_combined_sync, hdr, chunk)
 
     async def flush(self) -> None:
         # Blocking SSL_write flushes straight into the kernel TCP send buffer.
@@ -177,6 +234,12 @@ class TcpTlsConnection:
     async def recv_frame(self) -> Frame:
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(_IO_EXECUTOR, self._recv_frame_sync)
+
+    async def recv_frame_or_chunk(
+        self, chunk_buf: bytearray
+    ) -> tuple[str, Frame | tuple[int, int, int]]:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(_IO_EXECUTOR, self._recv_frame_or_chunk_sync, chunk_buf)
 
     @property
     def is_closed(self) -> bool:

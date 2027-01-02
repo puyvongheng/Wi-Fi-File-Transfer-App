@@ -52,6 +52,19 @@ object TlsContextFactory {
             init(null, pinningDelegateTrustManager, SecureRandom())
         }
 
+    private fun prioritizeFastCipherSuites(supported: Array<String>): Array<String>? {
+        val preferredOrder = listOf(
+            "TLS_AES_128_GCM_SHA256",
+            "TLS_CHACHA20_POLY1305_SHA256",
+            "TLS_AES_256_GCM_SHA384",
+        )
+        val available = supported.toSet()
+        if ("TLS_AES_128_GCM_SHA256" !in available) return null
+        val ordered = preferredOrder.filter { it in available }
+        val rest = supported.filter { it !in preferredOrder }
+        return (ordered + rest).toTypedArray()
+    }
+
     fun enablePreferredProtocols(socket: SSLSocket) {
         val supported = socket.supportedProtocols
         val preferred = when {
@@ -60,6 +73,14 @@ object TlsContextFactory {
             else -> return
         }
         socket.enabledProtocols = preferred
+        if ("TLSv1.3" in preferred) {
+            prioritizeFastCipherSuites(socket.supportedCipherSuites)?.let {
+                try {
+                    socket.enabledCipherSuites = it
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     fun enablePreferredProtocols(serverSocket: SSLServerSocket) {
@@ -70,6 +91,14 @@ object TlsContextFactory {
             else -> return
         }
         serverSocket.enabledProtocols = preferred
+        if ("TLSv1.3" in preferred) {
+            prioritizeFastCipherSuites(serverSocket.supportedCipherSuites)?.let {
+                try {
+                    serverSocket.enabledCipherSuites = it
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     fun tuneSocket(socket: Socket) {

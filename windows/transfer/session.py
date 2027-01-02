@@ -133,8 +133,13 @@ class SendSession:
             self.on_progress(self.transfer)
 
     async def run(self) -> Transfer:
-        # Use 2 MiB chunks for large transfers (>= 2 MiB) to maximize Wi-Fi 6 / gigabit TCP throughput
-        preferred_chunk = 2 * 1024 * 1024 if self.scan.total_size >= 2 * 1024 * 1024 else self.chunk_size
+        # Use 4 MiB chunks for >= 8 MiB files (2 MiB for >= 2 MiB) to saturate Wi-Fi 6 / gigabit links
+        if self.scan.total_size >= 8 * 1024 * 1024:
+            preferred_chunk = 4 * 1024 * 1024
+        elif self.scan.total_size >= 2 * 1024 * 1024:
+            preferred_chunk = 2 * 1024 * 1024
+        else:
+            preferred_chunk = self.chunk_size
         self.chunk_size = max(MIN_CHUNK_SIZE_BYTES, min(MAX_CHUNK_SIZE_BYTES, max(self.chunk_size, preferred_chunk)))
         offer = {
             "transfer_id": self.transfer.transfer_id,
@@ -235,22 +240,27 @@ class SendSession:
                     await asyncio.to_thread(_hash_file_prefix_into, src.absolute_path, start_offset, hasher)
 
                 offset = start_offset
-                # Fast sequential reader with 1-chunk lookahead prefetch (avoids open/stat/close per chunk)
+                # Fast sequential reader with 1-chunk lookahead prefetch + parallel SHA-256 hashing
                 use_shared_cache = self.chunk_reader is not None and self.transfer.group_id != ""
-                seq_file = None if use_shared_cache else src.absolute_path.open("rb", buffering=2 * 1024 * 1024)
+                seq_file = None if use_shared_cache else src.absolute_path.open("rb", buffering=4 * 1024 * 1024)
                 try:
                     if seq_file is not None and start_offset > 0:
                         seq_file.seek(start_offset)
 
-                    def _read_next(off: int, length: int) -> bytes:
-                        if seq_file is not None:
-                            return seq_file.read(length)
-                        return self.chunk_reader.read_chunk(src.absolute_path, off, length)
+                    def _read_and_hash(off: int, length: int) -> bytes:
+                        data = (
+                            seq_file.read(length)
+                            if seq_file is not None
+                            else self.chunk_reader.read_chunk(src.absolute_path, off, length)
+                        )
+                        if data and hasher is not None:
+                            hasher.update(data)
+                        return data
 
                     next_task: asyncio.Task[bytes] | None = None
                     if offset < src.size:
                         first_len = min(self.chunk_size, src.size - offset)
-                        next_task = asyncio.create_task(asyncio.to_thread(_read_next, offset, first_len))
+                        next_task = asyncio.create_task(asyncio.to_thread(_read_and_hash, offset, first_len))
 
                     while offset < src.size:
                         if self.control.cancelled:
@@ -291,15 +301,13 @@ class SendSession:
                         cur_offset = offset
                         offset += n
 
-                        # Kick off next disk read in parallel while hashing & sending current chunk
+                        # Kick off next disk read + SHA-256 in parallel while sending current chunk
                         if offset < src.size:
                             next_len = min(self.chunk_size, src.size - offset)
-                            next_task = asyncio.create_task(asyncio.to_thread(_read_next, offset, next_len))
+                            next_task = asyncio.create_task(asyncio.to_thread(_read_and_hash, offset, next_len))
                         else:
                             next_task = None
 
-                        if hasher is not None:
-                            hasher.update(chunk)
                         if hasattr(self.conn, "send_file_chunk"):
                             await self.conn.send_file_chunk(src.index, cur_offset, chunk)
                         else:
@@ -487,7 +495,7 @@ class ReceiveSession:
             MIN_CHUNK_SIZE_BYTES,
             min(
                 MAX_CHUNK_SIZE_BYTES,
-                int(self.offer.get("chunk_size", 2 * 1024 * 1024) or 2 * 1024 * 1024),
+                int(self.offer.get("chunk_size", 4 * 1024 * 1024) or 4 * 1024 * 1024),
             ),
         )
         skip_checksum = (not self.verify_sha256) or bool(self.offer.get("skip_checksum", False))
@@ -510,24 +518,125 @@ class ReceiveSession:
         item_bytes_written = 0
         item_completed_bytes: dict[int, int] = {}
 
+        # 4-slot reusable buffer pool + async disk/hash writer so socket reads never block on I/O
+        slot_size = max(neg_chunk, 4 * 1024 * 1024)
+        free_bufs: asyncio.Queue[bytearray] = asyncio.Queue(maxsize=4)
+        for _ in range(4):
+            free_bufs.put_nowait(bytearray(slot_size))
+        write_q: asyncio.Queue = asyncio.Queue(maxsize=4)
+        writer_error: BaseException | None = None
+        writer_written_pos = 0
+
+        def _write_and_hash_sync(f, hasher, expected_pos: int, offset: int, buf: bytearray, data_len: int) -> int:
+            if offset != expected_pos:
+                f.seek(offset)
+            mv = memoryview(buf)[:data_len]
+            f.write(mv)
+            if hasher is not None:
+                hasher.update(mv)
+            return offset + data_len
+
+        async def _writer_loop() -> None:
+            nonlocal writer_error, writer_written_pos
+            try:
+                while True:
+                    op = await write_q.get()
+                    if op is None:
+                        return
+                    kind = op[0]
+                    if kind == "flush":
+                        op[1].set()
+                    elif kind == "chunk":
+                        _, idx, offset, data_len, buf = op
+                        try:
+                            if open_file is None or open_meta is None:
+                                raise ProtocolError("Received FILE_CHUNK without active FILE_START")
+                            if idx != int(open_meta["index"]):
+                                raise ProtocolError("FILE_CHUNK item_index mismatch")
+                            writer_written_pos = await asyncio.to_thread(
+                                _write_and_hash_sync,
+                                open_file,
+                                open_hasher,
+                                writer_written_pos,
+                                offset,
+                                buf,
+                                data_len,
+                            )
+                        finally:
+                            free_bufs.put_nowait(buf)
+            except BaseException as exc:
+                writer_error = exc
+                # Drain any waiting flush events so caller unblocks and observes writer_error
+                while not write_q.empty():
+                    try:
+                        rem = write_q.get_nowait()
+                        if rem is not None and rem[0] == "flush":
+                            rem[1].set()
+                        elif rem is not None and rem[0] == "chunk":
+                            free_bufs.put_nowait(rem[4])
+                    except Exception:
+                        break
+
+        writer_task = asyncio.create_task(_writer_loop())
+
+        async def _flush_writer() -> None:
+            if writer_error is not None:
+                raise writer_error
+            ev = asyncio.Event()
+            await write_q.put(("flush", ev))
+            await ev.wait()
+            if writer_error is not None:
+                raise writer_error
+
         t_transfer_start = time.monotonic()
         t_window = t_transfer_start
         bytes_window = 0
+        has_fast_recv = hasattr(self.conn, "recv_frame_or_chunk")
 
         try:
             frame = initial_frame
             while True:
+                if writer_error is not None:
+                    raise writer_error
                 if self.control.cancelled:
+                    await _flush_writer()
                     await self.conn.send_json(
                         FrameType.TRANSFER_CANCEL,
                         {"transfer_id": self.transfer_id, "reason": "Cancelled by receiver"},
                     )
                     raise _TransferCancelled()
 
-                if frame is None:
-                    frame = await self.conn.recv_frame()
-                cur_frame = frame
-                frame = None
+                if frame is None and has_fast_recv:
+                    buf = await free_bufs.get()
+                    try:
+                        recv_kind, recv_val = await self.conn.recv_frame_or_chunk(buf)
+                    except BaseException:
+                        free_bufs.put_nowait(buf)
+                        raise
+                    if recv_kind == "chunk":
+                        idx, offset, data_len = recv_val  # type: ignore[misc]
+                        await write_q.put(("chunk", idx, offset, data_len, buf))
+                        item_bytes_written = offset + data_len
+                        item_completed_bytes[idx] = item_bytes_written
+                        self.transfer.transferred_bytes = sum(item_completed_bytes.values())
+                        bytes_window += data_len
+
+                        now = time.monotonic()
+                        dt = now - t_window
+                        if dt >= 0.15:
+                            inst = bytes_window / dt
+                            self._ema_speed = inst if self._ema_speed <= 0 else (0.35 * inst + 0.65 * self._ema_speed)
+                            t_window = now
+                            bytes_window = 0
+                        self._emit_progress()
+                        continue
+                    free_bufs.put_nowait(buf)
+                    cur_frame = recv_val  # type: ignore[assignment]
+                else:
+                    if frame is None:
+                        frame = await self.conn.recv_frame()
+                    cur_frame = frame
+                    frame = None
 
                 ft = cur_frame.frame_type
                 if ft == FrameType.RESUME_QUERY:
@@ -539,6 +648,7 @@ class ReceiveSession:
                     continue
 
                 if ft == FrameType.TRANSFER_PAUSE:
+                    await _flush_writer()
                     self._emit_progress(force=True, status="paused")
                     continue
 
@@ -549,9 +659,11 @@ class ReceiveSession:
                     continue
 
                 if ft == FrameType.TRANSFER_CANCEL:
+                    await _flush_writer()
                     raise _TransferCancelled()
 
                 if ft == FrameType.FILE_START:
+                    await _flush_writer()
                     data = cur_frame.json()
                     idx = int(data["item_index"])
                     start_offset = int(data.get("offset", 0))
@@ -577,9 +689,10 @@ class ReceiveSession:
                         open_file.seek(start_offset)
                         item_bytes_written = start_offset
                     else:
-                        open_file = part_path.open("wb", buffering=2 * 1024 * 1024)
+                        open_file = part_path.open("wb", buffering=4 * 1024 * 1024)
                         item_bytes_written = 0
 
+                    writer_written_pos = item_bytes_written
                     item_completed_bytes[idx] = item_bytes_written
                     self.transfer.transferred_bytes = sum(item_completed_bytes.values())
                     open_part_path = part_path
@@ -589,18 +702,20 @@ class ReceiveSession:
                     continue
 
                 if ft == FrameType.FILE_CHUNK:
+                    await _flush_writer()
                     if open_file is None or open_meta is None:
                         raise ProtocolError("Received FILE_CHUNK without active FILE_START")
                     idx, offset, data_view = decode_chunk_payload(cur_frame.payload)
                     if idx != int(open_meta["index"]):
                         raise ProtocolError("FILE_CHUNK item_index mismatch")
-                    if offset != item_bytes_written:
+                    if offset != writer_written_pos:
                         open_file.seek(offset)
                     open_file.write(data_view)
                     if open_hasher is not None:
                         open_hasher.update(data_view)
                     n = len(data_view)
-                    item_bytes_written = offset + n
+                    writer_written_pos = offset + n
+                    item_bytes_written = writer_written_pos
                     item_completed_bytes[idx] = item_bytes_written
                     self.transfer.transferred_bytes = sum(item_completed_bytes.values())
                     bytes_window += n
@@ -616,6 +731,7 @@ class ReceiveSession:
                     continue
 
                 if ft == FrameType.FILE_END:
+                    await _flush_writer()
                     if open_file is None or open_meta is None or open_part_path is None or open_final_candidate is None:
                         raise ProtocolError("Received FILE_END without active FILE_START")
                     end_data = cur_frame.json()
@@ -718,6 +834,11 @@ class ReceiveSession:
             self._emit_progress(force=True, status="cancelled")
             return self.transfer
         finally:
+            writer_task.cancel()
+            try:
+                await writer_task
+            except BaseException:
+                pass
             if open_file is not None:
                 try:
                     open_file.flush()

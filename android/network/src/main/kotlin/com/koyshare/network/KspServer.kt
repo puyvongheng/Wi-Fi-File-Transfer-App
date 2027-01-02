@@ -32,12 +32,20 @@ class KspServer(
         val srv = try {
             (ctx.serverSocketFactory.createServerSocket() as SSLServerSocket).apply {
                 reuseAddress = true
+                try {
+                    receiveBufferSize = 8 * 1024 * 1024
+                } catch (_: Exception) {
+                }
                 bind(java.net.InetSocketAddress(preferredPort), 32)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Port $preferredPort unavailable, falling back to ephemeral port", e)
             (ctx.serverSocketFactory.createServerSocket() as SSLServerSocket).apply {
                 reuseAddress = true
+                try {
+                    receiveBufferSize = 8 * 1024 * 1024
+                } catch (_: Exception) {
+                }
                 bind(java.net.InetSocketAddress(0), 32)
             }
         }

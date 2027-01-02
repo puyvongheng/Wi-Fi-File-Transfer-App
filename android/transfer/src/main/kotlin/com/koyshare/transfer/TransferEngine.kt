@@ -2,6 +2,7 @@ package com.koyshare.transfer
 
 import android.content.Context
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.provider.OpenableColumns
@@ -99,6 +100,8 @@ private sealed class IncomingWriteOp {
     data class Flush(val done: CompletableDeferred<Unit>) : IncomingWriteOp()
 }
 
+private class OutgoingChunk(val offset: Long, val len: Int, val buf: ByteArray)
+
 class TransferEngine(
     context: Context,
     private val settings: AppSettings,
@@ -126,6 +129,45 @@ class TransferEngine(
 
     private val _activeCount = MutableStateFlow(0)
     val activeCount: StateFlow<Int> = _activeCount.asStateFlow()
+
+    private val wifiLockGuard = Any()
+    private var wifiLockRefs = 0
+    private var highPerfWifiLock: WifiManager.WifiLock? = null
+
+    @Suppress("DEPRECATION")
+    private fun acquireHighPerfWifiLock() {
+        synchronized(wifiLockGuard) {
+            wifiLockRefs++
+            if (wifiLockRefs == 1) {
+                try {
+                    val wm = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    } else {
+                        WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    }
+                    val lock = wm?.createWifiLock(mode, "KoyShare:HighSpeedTransfer")
+                    lock?.setReferenceCounted(false)
+                    lock?.acquire()
+                    highPerfWifiLock = lock
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private fun releaseHighPerfWifiLock() {
+        synchronized(wifiLockGuard) {
+            if (wifiLockRefs > 0) wifiLockRefs--
+            if (wifiLockRefs == 0) {
+                try {
+                    highPerfWifiLock?.let { if (it.isHeld) it.release() }
+                } catch (_: Exception) {
+                }
+                highPerfWifiLock = null
+            }
+        }
+    }
 
     @Volatile
     var onCallInvite: (suspend (KspConnection, DeviceEntity, JSONObject) -> Unit)? = null
@@ -881,6 +923,7 @@ class TransferEngine(
         val control = TransferControl()
         controls[transferId] = control
         _activeCount.value = controls.size
+        acquireHighPerfWifiLock()
 
         val entity = TransferEntity(
             transferId = transferId,
@@ -946,7 +989,11 @@ class TransferEngine(
                         put("skip_checksum", !settings.verifySha256)
                         put("total_size", totalSize)
                         put("item_count", items.size)
-                        val prefChunk = if (totalSize >= 2L * 1024L * 1024L) 2 * 1024 * 1024 else KspConstants.DEFAULT_CHUNK_SIZE_BYTES
+                        val prefChunk = when {
+                            totalSize >= 8L * 1024L * 1024L -> 4 * 1024 * 1024
+                            totalSize >= 2L * 1024L * 1024L -> 2 * 1024 * 1024
+                            else -> KspConstants.DEFAULT_CHUNK_SIZE_BYTES
+                        }
                         put("chunk_size", prefChunk)
                         put(
                             "items",
@@ -980,14 +1027,17 @@ class TransferEngine(
                     }
 
                     val acceptJson = resp.asJson()
-                    val prefChunk = if (totalSize >= 2L * 1024L * 1024L) 2 * 1024 * 1024 else KspConstants.DEFAULT_CHUNK_SIZE_BYTES
+                    val prefChunk = when {
+                        totalSize >= 8L * 1024L * 1024L -> 4 * 1024 * 1024
+                        totalSize >= 2L * 1024L * 1024L -> 2 * 1024 * 1024
+                        else -> KspConstants.DEFAULT_CHUNK_SIZE_BYTES
+                    }
                     val chunkSize = minOf(
                         prefChunk,
                         acceptJson.optInt("chunk_size", prefChunk),
                     ).coerceIn(KspConstants.MIN_CHUNK_SIZE_BYTES, KspConstants.MAX_CHUNK_SIZE_BYTES)
                     val skipChecksum = !settings.verifySha256 || acceptJson.optBoolean("skip_checksum", false)
 
-                    val buffer = ByteArray(chunkSize)
                     var totalSent = 0L
                     val transferStartNs = System.nanoTime()
                     var winStart = transferStartNs
@@ -1012,54 +1062,95 @@ class TransferEngine(
                         )
 
                         val digest = if (skipChecksum) null else MessageDigest.getInstance("SHA-256")
-                        var offset = 0L
-                        openSourceInputStream(item.uri)?.use { input ->
-                            while (true) {
-                                if (control.cancelled.get()) {
-                                    conn.sendJson(FrameType.TRANSFER_CANCEL, JSONObject().put("transfer_id", transferId))
-                                    finishTransfer(entity, TransferStatus.CANCELLED, "Cancelled")
-                                    return
+                        openSourceInputStream(item.uri)?.use { rawInput ->
+                            val input = java.io.BufferedInputStream(rawInput, 2 * 1024 * 1024)
+                            val freeSendBufs = Channel<ByteArray>(capacity = 3)
+                            repeat(3) { freeSendBufs.trySend(ByteArray(chunkSize)) }
+                            val sendQueue = Channel<OutgoingChunk>(capacity = 3)
+                            val readerError = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+
+                            val readerJob = scope.launch(Dispatchers.IO) {
+                                var readOffset = 0L
+                                try {
+                                    while (!control.cancelled.get()) {
+                                        val buf = freeSendBufs.receive()
+                                        var filled = 0
+                                        while (filled < buf.size) {
+                                            val r = input.read(buf, filled, buf.size - filled)
+                                            if (r <= 0) break
+                                            filled += r
+                                        }
+                                        if (filled <= 0) {
+                                            freeSendBufs.trySend(buf)
+                                            break
+                                        }
+                                        digest?.update(buf, 0, filled)
+                                        sendQueue.send(OutgoingChunk(readOffset, filled, buf))
+                                        readOffset += filled
+                                    }
+                                } catch (t: Throwable) {
+                                    if (t !is kotlinx.coroutines.CancellationException) {
+                                        readerError.set(t)
+                                    }
+                                } finally {
+                                    sendQueue.close()
                                 }
-                                if (control.paused.get()) {
-                                    conn.sendJson(FrameType.TRANSFER_PAUSE, JSONObject().put("transfer_id", transferId))
-                                    emitProgress(entity.copy(transferredBytes = totalSent), TransferStatus.PAUSED, emaSpeed, 0.0)
-                                    control.resumeDeferred.await()
+                            }
+
+                            try {
+                                for (chunk in sendQueue) {
                                     if (control.cancelled.get()) {
+                                        freeSendBufs.trySend(chunk.buf)
                                         conn.sendJson(FrameType.TRANSFER_CANCEL, JSONObject().put("transfer_id", transferId))
                                         finishTransfer(entity, TransferStatus.CANCELLED, "Cancelled")
                                         return
                                     }
-                                    conn.sendJson(FrameType.TRANSFER_RESUME, JSONObject().put("transfer_id", transferId))
-                                    winStart = System.nanoTime()
-                                    winBytes = 0L
-                                }
+                                    if (control.paused.get()) {
+                                        conn.sendJson(FrameType.TRANSFER_PAUSE, JSONObject().put("transfer_id", transferId))
+                                        emitProgress(entity.copy(transferredBytes = totalSent), TransferStatus.PAUSED, emaSpeed, 0.0)
+                                        control.resumeDeferred.await()
+                                        if (control.cancelled.get()) {
+                                            freeSendBufs.trySend(chunk.buf)
+                                            conn.sendJson(FrameType.TRANSFER_CANCEL, JSONObject().put("transfer_id", transferId))
+                                            finishTransfer(entity, TransferStatus.CANCELLED, "Cancelled")
+                                            return
+                                        }
+                                        conn.sendJson(FrameType.TRANSFER_RESUME, JSONObject().put("transfer_id", transferId))
+                                        winStart = System.nanoTime()
+                                        winBytes = 0L
+                                    }
 
-                                val read = input.read(buffer)
-                                if (read <= 0) break
-                                digest?.update(buffer, 0, read)
-                                conn.sendFileChunk(item.index, offset, buffer, read)
-                                offset += read
-                                totalSent += read
-                                winBytes += read
+                                    conn.sendFileChunk(item.index, chunk.offset, chunk.buf, chunk.len)
+                                    val len = chunk.len
+                                    freeSendBufs.trySend(chunk.buf)
+                                    totalSent += len
+                                    winBytes += len
 
-                                val now = System.nanoTime()
-                                val dtSec = (now - winStart) / 1e9
-                                if (dtSec >= 0.15) {
-                                    val inst = winBytes / dtSec
-                                    emaSpeed = if (emaSpeed <= 0.0) inst else 0.35 * inst + 0.65 * emaSpeed
-                                    winStart = now
-                                    winBytes = 0L
+                                    val now = System.nanoTime()
+                                    val dtSec = (now - winStart) / 1e9
+                                    if (dtSec >= 0.15) {
+                                        val inst = winBytes / dtSec
+                                        emaSpeed = if (emaSpeed <= 0.0) inst else 0.35 * inst + 0.65 * emaSpeed
+                                        winStart = now
+                                        winBytes = 0L
+                                    }
+                                    if (now - lastEmit >= 75_000_000L) {
+                                        lastEmit = now
+                                        val eta = if (emaSpeed > 1.0) (totalSize - totalSent) / emaSpeed else 0.0
+                                        emitProgress(
+                                            entity.copy(transferredBytes = totalSent),
+                                            TransferStatus.TRANSFERRING,
+                                            emaSpeed,
+                                            eta,
+                                        )
+                                    }
                                 }
-                                if (now - lastEmit >= 75_000_000L) {
-                                    lastEmit = now
-                                    val eta = if (emaSpeed > 1.0) (totalSize - totalSent) / emaSpeed else 0.0
-                                    emitProgress(
-                                        entity.copy(transferredBytes = totalSent),
-                                        TransferStatus.TRANSFERRING,
-                                        emaSpeed,
-                                        eta,
-                                    )
-                                }
+                                readerJob.join()
+                                readerError.get()?.let { throw it }
+                            } finally {
+                                readerJob.cancel()
+                                sendQueue.close()
+                                freeSendBufs.close()
                             }
                         } ?: throw IllegalStateException("Cannot open URI: ${item.uri}")
 
@@ -1131,6 +1222,7 @@ class TransferEngine(
         } finally {
             controls.remove(transferId)
             _activeCount.value = controls.size
+            releaseHighPerfWifiLock()
             if (controls.isEmpty()) {
                 TransferForegroundService.stop(appContext)
             }
@@ -1416,6 +1508,7 @@ class TransferEngine(
         val control = TransferControl()
         controls[transferId] = control
         _activeCount.value = controls.size
+        acquireHighPerfWifiLock()
 
         var entity = TransferEntity(
             transferId = transferId,
@@ -1465,9 +1558,9 @@ class TransferEngine(
         val skipChecksum = !settings.verifySha256 || offer.optBoolean("skip_checksum", false)
 
         // 4-slot reusable buffer pool + async writer coroutine so socket reads NEVER block on flash I/O or SHA-256
-        val negotiatedChunk = offer.optInt("chunk_size", 2 * 1024 * 1024)
+        val negotiatedChunk = offer.optInt("chunk_size", 4 * 1024 * 1024)
             .coerceIn(KspConstants.MIN_CHUNK_SIZE_BYTES, KspConstants.MAX_CHUNK_SIZE_BYTES)
-        val slotSize = maxOf(negotiatedChunk, 2 * 1024 * 1024)
+        val slotSize = maxOf(negotiatedChunk, 4 * 1024 * 1024)
         val freeBuffers = Channel<ByteArray>(capacity = 4)
         repeat(4) { freeBuffers.trySend(ByteArray(slotSize)) }
         val writeQueue = Channel<IncomingWriteOp>(capacity = 4)
@@ -1619,7 +1712,7 @@ class TransferEngine(
                                 raf.seek(offset)
                                 openRaf = raf
                             } else {
-                                openBos = java.io.BufferedOutputStream(java.io.FileOutputStream(partFile), 1024 * 1024)
+                                openBos = java.io.BufferedOutputStream(java.io.FileOutputStream(partFile), 4 * 1024 * 1024)
                             }
                             openPartFile = partFile
                         }
@@ -1769,6 +1862,7 @@ class TransferEngine(
             }
             controls.remove(transferId)
             _activeCount.value = controls.size
+            releaseHighPerfWifiLock()
             if (controls.isEmpty()) {
                 TransferForegroundService.stop(appContext)
             }

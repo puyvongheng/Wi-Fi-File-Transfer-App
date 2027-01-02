@@ -34,8 +34,8 @@ sealed class ReceivedIncoming {
  * Framed KSP/1.0 connection over TLS 1.3 TCP socket.
  */
 class KspConnection(private val socket: SSLSocket) : Closeable {
-    private val input = DataInputStream(BufferedInputStream(socket.inputStream, 1024 * 1024))
-    private val output = BufferedOutputStream(socket.outputStream, 1024 * 1024)
+    private val input = DataInputStream(BufferedInputStream(socket.inputStream, 4 * 1024 * 1024))
+    private val output = BufferedOutputStream(socket.outputStream, 4 * 1024 * 1024)
     private val chunkHdrBuf = ByteArray(KspConstants.FRAME_HEADER_SIZE + KspConstants.CHUNK_HEADER_SIZE)
     private val inHdrBuf = ByteArray(KspConstants.FRAME_HEADER_SIZE)
     private val inChunkMetaBuf = ByteArray(KspConstants.CHUNK_HEADER_SIZE)
