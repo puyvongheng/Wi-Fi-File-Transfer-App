@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
@@ -48,6 +51,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -55,6 +59,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -125,6 +130,7 @@ fun SettingsScreen(
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var nameInput by remember(deviceName) { mutableStateOf(deviceName) }
     var bioInput by remember(userBio) { mutableStateOf(userBio) }
+    var showEditProfileSheet by remember { mutableStateOf(false) }
     var autoDiscovery by remember { mutableStateOf(settings.autoDiscovery) }
     var autoAcceptTrusted by remember { mutableStateOf(settings.autoAcceptTrusted) }
     var askBefore by remember { mutableStateOf(settings.askBeforeReceiving) }
@@ -311,14 +317,33 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(12.dp),
                             ) { Text(strings.clearLabel, fontSize = 11.sp) }
                         }
+                        IconButton(
+                            onClick = {
+                                nameInput = deviceName
+                                bioInput = userBio
+                                showEditProfileSheet = true
+                            },
+                            modifier = Modifier
+                                .padding(top = 24.dp)
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(KoyBlue.copy(alpha = 0.14f)),
+                        ) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = if (strings.langCode == "km") "កែប្រែប្រវត្តិរូប" else "Edit Profile",
+                                tint = KoyBlue,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
                     }
 
-                    // Highlighted Bio Banner
+                    // Highlighted Bio Banner (read-only; edit via Edit icon Bottom Sheet)
                     if (userBio.isNotBlank()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .offset(y = (-24).dp)
+                                .offset(y = (-20).dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     Brush.horizontalGradient(
@@ -335,32 +360,6 @@ fun SettingsScreen(
                             )
                         }
                     }
-
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        label = { Text(strings.nicknameLabel) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                    )
-                    OutlinedTextField(
-                        value = bioInput,
-                        onValueChange = { if (it.length <= 160) bioInput = it },
-                        label = { Text(strings.bioLabel) },
-                        placeholder = { Text(strings.bioPlaceholder) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 2,
-                    )
-                    Button(
-                        onClick = {
-                            onProfileSave(nameInput, bioInput)
-                            Toast.makeText(context, strings.profileSavedToast, Toast.LENGTH_SHORT).show()
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(strings.saveProfile) }
                 }
             }
         }
@@ -687,6 +686,68 @@ fun SettingsScreen(
             )
         }
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showEditProfileSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showEditProfileSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = if (strings.langCode == "km") "កែប្រែប្រវត្តិរូប" else "Edit Profile",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    label = { Text(strings.nicknameLabel) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = bioInput,
+                    onValueChange = { if (it.length <= 160) bioInput = it },
+                    label = { Text(strings.bioLabel) },
+                    placeholder = { Text(strings.bioPlaceholder) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { showEditProfileSheet = false },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    ) { Text(strings.cancel) }
+                    Button(
+                        enabled = nameInput.isNotBlank(),
+                        onClick = {
+                            onProfileSave(nameInput.trim(), bioInput.trim())
+                            showEditProfileSheet = false
+                            Toast.makeText(context, strings.profileSavedToast, Toast.LENGTH_SHORT).show()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    ) { Text(strings.save) }
+                }
+            }
+        }
     }
 }
 

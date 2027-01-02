@@ -8,15 +8,17 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,12 +29,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.ScreenShare
+import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NetworkPing
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -40,14 +45,18 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +86,8 @@ import com.koyshare.app.ui.theme.KoyBlue
 import com.koyshare.app.ui.theme.KoyCallGreen
 import com.koyshare.app.ui.theme.KoyDanger
 import com.koyshare.app.ui.theme.KoyOnline
+import com.koyshare.app.util.MediaHelper
+import com.koyshare.app.util.appStrings
 import com.koyshare.core.config.AvatarStore
 import com.koyshare.core.model.FormatUtils
 import com.koyshare.core.security.PathSanitizer
@@ -88,6 +99,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceProfileDialog(
     device: DeviceEntity,
@@ -157,44 +169,56 @@ fun DeviceProfileDialog(
         transfers
             .filter { it.sourceDevice == device.id || it.destinationDevice == device.id }
             .sortedByDescending { it.createdAt }
-            .take(20)
+            .take(100)
+    }
+    var selectedSharedTab by remember(device.id) { mutableStateOf("all") }
+    val strings = appStrings()
+
+    fun categoryOf(tr: TransferEntity): String = when {
+        tr.isFolder -> "folders"
+        MediaHelper.isImageFile(tr.fileName) -> "photos"
+        MediaHelper.isVideoFile(tr.fileName) -> "videos"
+        MediaHelper.isApkFile(tr.fileName) -> "apks"
+        MediaHelper.extensionOf(tr.fileName).lowercase() in setOf("mp3", "m4a", "wav", "ogg", "flac", "aac", "opus") -> "audio"
+        else -> "docs"
+    }
+
+    val filteredSharedFiles = remember(sharedFiles, selectedSharedTab) {
+        if (selectedSharedTab == "all") sharedFiles
+        else sharedFiles.filter { categoryOf(it) == selectedSharedTab }
     }
 
     val cs = MaterialTheme.colorScheme
-    Dialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        sheetState = sheetState,
+        containerColor = cs.surfaceContainerLow,
+        contentColor = cs.onSurface,
     ) {
-        Surface(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .heightIn(max = 680.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = cs.surfaceContainerLow,
-            contentColor = cs.onSurface,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-            ) {
                 // Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                        .padding(start = 18.dp, end = 6.dp, top = 0.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Device Profile",
+                        text = strings.deviceProfile,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = cs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurfaceVariant)
+                        Icon(Icons.Default.Close, contentDescription = strings.close, tint = cs.onSurfaceVariant)
                     }
                 }
 
@@ -549,7 +573,7 @@ fun DeviceProfileDialog(
                         }
                     }
 
-                    // Shared files card
+                    // Shared files card with category tabs (All, Photos, Videos, Audio, APKs, Folders, Docs)
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -558,24 +582,67 @@ fun DeviceProfileDialog(
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "SHARED FILES (${sharedFiles.size})",
+                                text = "SHARED FILES (${filteredSharedFiles.size})",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = cs.onSurfaceVariant,
                             )
-                            if (sharedFiles.isEmpty()) {
+                            val tabs = listOf(
+                                "all" to strings.filterAll,
+                                "photos" to strings.filterPhotos,
+                                "videos" to strings.filterVideos,
+                                "apks" to strings.filterApks,
+                                "audio" to strings.filterAudio,
+                                "folders" to strings.filterFolders,
+                                "docs" to strings.filterDocs,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                tabs.forEach { (key, label) ->
+                                    val count = if (key == "all") sharedFiles.size else sharedFiles.count { categoryOf(it) == key }
+                                    FilterChip(
+                                        selected = selectedSharedTab == key,
+                                        onClick = { selectedSharedTab = key },
+                                        label = {
+                                            Text(
+                                                if (count > 0) "$label ($count)" else label,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                            if (filteredSharedFiles.isEmpty()) {
                                 Text(
-                                    text = "No files shared with this device yet.",
+                                    text = if (sharedFiles.isEmpty()) {
+                                        "No files shared with this device yet."
+                                    } else {
+                                        "No items in this category."
+                                    },
                                     fontSize = 12.sp,
                                     color = cs.onSurfaceVariant,
                                 )
                             } else {
-                                sharedFiles.forEach { tr ->
+                                filteredSharedFiles.forEach { tr ->
                                     val canOpen = (tr.localRootPath.isNotBlank() || tr.isFolder || tr.itemCount > 1) &&
                                         (tr.status == "completed" || tr.direction == "outgoing")
+                                    val cat = categoryOf(tr)
+                                    val rowIcon = when (cat) {
+                                        "folders" -> Icons.Default.Folder
+                                        "photos" -> Icons.Default.Image
+                                        "videos" -> Icons.Default.Videocam
+                                        "apks" -> Icons.Default.Android
+                                        "audio" -> Icons.Default.MusicNote
+                                        else -> Icons.AutoMirrored.Filled.InsertDriveFile
+                                    }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -585,7 +652,7 @@ fun DeviceProfileDialog(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
-                                            imageVector = if (tr.isFolder) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
+                                            imageVector = rowIcon,
                                             contentDescription = null,
                                             tint = if (canOpen) cs.primary else cs.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp),
@@ -633,10 +700,9 @@ fun DeviceProfileDialog(
                         onClick = onDismiss,
                         modifier = Modifier.weight(0.6f),
                     ) {
-                        Text("Close", color = cs.onSurface)
+                        Text(strings.close, color = cs.onSurface)
                     }
                 }
-            }
         }
     }
 
