@@ -378,6 +378,7 @@ class MainActivity : ComponentActivity() {
                                     receivedItems = completedReceivedItems,
                                     downloadLocation = downloadLocation,
                                     isCustomFolder = isCustomDownloadFolder,
+                                    downloadTreeUri = vm.settings.downloadTreeUri,
                                     onChangeFolder = { customFolderPicker.launch(null) },
                                     onResetFolder = vm::resetDownloadFolderToPublic,
                                     onOpenTransfer = ::openTransferFromTab,

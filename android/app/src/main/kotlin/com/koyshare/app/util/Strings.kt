@@ -61,6 +61,8 @@ data class AppStrings(
     val filterAudio: String,
     val filterApks: String,
     val filterDocs: String,
+    val restoreOldFiles: String,
+    val restoreOldFilesHint: String,
 )
 
 private val EN_STRINGS = AppStrings(
@@ -121,6 +123,8 @@ private val EN_STRINGS = AppStrings(
     filterAudio = "Audio",
     filterApks = "APKs",
     filterDocs = "Docs",
+    restoreOldFiles = "Restore Old Files",
+    restoreOldFilesHint = "Reinstalled the app? Tap to select Download/KOY SHARE to restore all old files.",
 )
 
 private val KM_STRINGS = AppStrings(
@@ -181,6 +185,8 @@ private val KM_STRINGS = AppStrings(
     filterAudio = "សំឡេង",
     filterApks = "កម្មវិធី APK",
     filterDocs = "ឯកសារ",
+    restoreOldFiles = "ទាញឯកសារចាស់ៗមកវិញ",
+    restoreOldFilesHint = "ទើបលុបដំឡើង App ថ្មី? ចុចជ្រើសរើសថត Download/KOY SHARE ដើម្បីបង្ហាញឯកសារចាស់ៗទាំងអស់។",
 )
 
 fun stringsForLanguage(code: String): AppStrings =

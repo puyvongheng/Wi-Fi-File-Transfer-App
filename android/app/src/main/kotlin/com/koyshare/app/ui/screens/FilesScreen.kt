@@ -1,6 +1,7 @@
 package com.koyshare.app.ui.screens
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
@@ -55,7 +57,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.koyshare.app.ui.components.TransferFolderBrowserDialog
 import com.koyshare.app.ui.theme.KoyBlue
+import com.koyshare.app.util.DiskStoredFile
 import com.koyshare.app.util.MediaHelper
 import com.koyshare.app.util.appStrings
 import com.koyshare.core.model.FormatUtils
@@ -68,6 +72,7 @@ private sealed class ReceivedEntry(val key: String) {
         val displayTitle: String,
         val itemCount: Int,
         val totalSize: Long,
+        val diskItems: List<TransferItemEntity> = emptyList(),
     ) : ReceivedEntry("folder:${transfer.transferId}")
 
     data class SingleFile(
@@ -84,6 +89,7 @@ fun FilesScreen(
     receivedItems: List<TransferItemEntity>,
     downloadLocation: String,
     isCustomFolder: Boolean,
+    downloadTreeUri: String = "",
     onChangeFolder: () -> Unit,
     onResetFolder: () -> Unit,
     onOpenTransfer: (TransferEntity) -> Unit = {},
@@ -97,21 +103,39 @@ fun FilesScreen(
     val strings = appStrings()
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("all") }
+    var browsingDiskFolder by remember { mutableStateOf<Pair<String, List<TransferItemEntity>>?>(null) }
+    val diskFiles by produceState<List<DiskStoredFile>>(
+        initialValue = emptyList(),
+        downloadLocation,
+        downloadTreeUri,
+        transfers.size,
+    ) {
+        value = MediaHelper.scanStoredKoyShareFiles(context, downloadTreeUri)
+    }
     val activeTransfers = remember(transfers) {
         transfers.filter { it.status in setOf("queued", "connecting", "awaiting_approval", "transferring", "paused", "failed") }
     }
 
     // Group received files by transfer so received folders/albums stay as ONE folder card
     // instead of splitting into dozens of individual flat files.
-    val entries = remember(transfers, receivedItems) {
+    val entries = remember(transfers, receivedItems, diskFiles) {
         val itemsByTransfer = receivedItems.groupBy { it.transferId }
         val completedIncoming = transfers.filter { it.direction == "incoming" && it.status == "completed" }
         val handledTransferIds = HashSet<String>(completedIncoming.size * 2)
+        val seenPaths = HashSet<String>()
+        val seenNameSize = HashSet<String>()
         val result = ArrayList<ReceivedEntry>(completedIncoming.size)
 
         for (tr in completedIncoming) {
             handledTransferIds.add(tr.transferId)
             val grouped = itemsByTransfer[tr.transferId].orEmpty()
+            grouped.forEach { it ->
+                if (it.localPath.isNotBlank()) seenPaths.add(it.localPath)
+                val fn = it.relativePath.substringAfterLast('/')
+                if (fn.isNotBlank()) seenNameSize.add("${fn.lowercase()}|${it.fileSize}")
+            }
+            if (tr.localRootPath.isNotBlank()) seenPaths.add(tr.localRootPath)
+            if (tr.fileName.isNotBlank()) seenNameSize.add("${tr.fileName.lowercase()}|${tr.fileSize}")
             val isFolderOrMulti = tr.isFolder ||
                 tr.itemCount > 1 ||
                 grouped.size > 1 ||
@@ -160,9 +184,54 @@ fun FilesScreen(
                 val item = items.first()
                 val name = item.relativePath.substringAfterLast('/').ifBlank { "file" }
                 if (item.localPath.isNotBlank()) {
+                    seenPaths.add(item.localPath)
+                    seenNameSize.add("${name.lowercase()}|${item.fileSize}")
                     result.add(ReceivedEntry.SingleFile("${item.transferId}:${item.itemIndex}:${item.id}", name, item.localPath, item.fileSize))
                 }
             }
+        }
+
+        // Recover old files from disk / MediaStore / SAF tree (survives app uninstall & reinstall)
+        val recoveredDiskFolders = LinkedHashMap<String, MutableList<DiskStoredFile>>()
+        for (df in diskFiles) {
+            if (df.uriOrPath in seenPaths || "${df.fileName.lowercase()}|${df.sizeBytes}" in seenNameSize) continue
+            if ('/' in df.relativePath) {
+                val topDir = df.relativePath.substringBefore('/').ifBlank { "Recovered Folder" }
+                recoveredDiskFolders.getOrPut(topDir) { ArrayList() }.add(df)
+            } else {
+                result.add(ReceivedEntry.SingleFile("disk:${df.uriOrPath}", df.fileName, df.uriOrPath, df.sizeBytes))
+            }
+        }
+        for ((folderName, folderFiles) in recoveredDiskFolders) {
+            val tid = "disk_folder:$folderName"
+            val totalSize = folderFiles.sumOf { it.sizeBytes }
+            val syntheticItems = folderFiles.mapIndexed { idx, df ->
+                TransferItemEntity(
+                    transferId = tid,
+                    itemIndex = idx,
+                    relativePath = df.relativePath,
+                    fileSize = df.sizeBytes,
+                    transferredBytes = df.sizeBytes,
+                    status = "completed",
+                    localPath = df.uriOrPath,
+                )
+            }
+            val syntheticTr = TransferEntity(
+                transferId = tid,
+                fileName = folderName,
+                fileSize = totalSize,
+                transferredBytes = totalSize,
+                progress = 100.0,
+                direction = "incoming",
+                status = "completed",
+                sourceDevice = "",
+                destinationDevice = "",
+                isFolder = true,
+                itemCount = folderFiles.size,
+                localRootPath = folderFiles.first().uriOrPath,
+                createdAt = folderFiles.maxOfOrNull { it.lastModifiedMs } ?: 0L,
+            )
+            result.add(ReceivedEntry.FolderTransfer(syntheticTr, folderName, folderFiles.size, totalSize, diskItems = syntheticItems))
         }
         result
     }
@@ -258,6 +327,34 @@ fun FilesScreen(
         }
         Spacer(Modifier.height(8.dp))
 
+        if (!isCustomFolder) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onChangeFolder() },
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, KoyBlue.copy(alpha = 0.45f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null, tint = KoyBlue, modifier = Modifier.size(22.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.restoreOldFiles, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(
+                            strings.restoreOldFilesHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
         if (filteredEntries.isEmpty() && activeTransfers.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
@@ -311,16 +408,16 @@ fun FilesScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    if (tr.status == "transferring") {
+                                    if (tr.status in listOf("queued", "connecting", "transferring")) {
                                         TextButton(onClick = { onPause(tr.transferId) }) { Text("Pause") }
                                     } else if (tr.status == "paused") {
                                         TextButton(onClick = { onResume(tr.transferId) }) { Text("Resume") }
-                                    } else if (tr.status == "failed" && tr.direction == "outgoing") {
-                                        TextButton(onClick = { onRetry(tr.transferId) }) { Text("Retry") }
+                                    } else if (tr.status in listOf("failed", "cancelled") && tr.direction == "outgoing") {
+                                        TextButton(onClick = { onRetry(tr.transferId) }) { Text("Resume / Retry") }
                                     }
-                                    if (tr.status != "failed") {
+                                    if (tr.status !in listOf("failed", "cancelled", "completed", "rejected")) {
                                         TextButton(onClick = { onCancel(tr.transferId) }) {
-                                            Text("Cancel", color = MaterialTheme.colorScheme.error)
+                                            Text("Stop", color = MaterialTheme.colorScheme.error)
                                         }
                                     }
                                 }
@@ -345,7 +442,13 @@ fun FilesScreen(
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onOpenTransfer(entry.transfer) },
+                                    .clickable {
+                                        if (entry.diskItems.isNotEmpty()) {
+                                            browsingDiskFolder = entry.displayTitle to entry.diskItems
+                                        } else {
+                                            onOpenTransfer(entry.transfer)
+                                        }
+                                    },
                                 shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             ) {
@@ -480,5 +583,15 @@ fun FilesScreen(
                 }
             }
         }
+    }
+
+    browsingDiskFolder?.let { (folderTitle, diskItems) ->
+        TransferFolderBrowserDialog(
+            transferTitle = folderTitle,
+            items = diskItems,
+            onPreviewImage = { pathOrUri, name -> onOpenMediaItem(pathOrUri, name, false) },
+            onPreviewVideo = { pathOrUri, name -> onOpenMediaItem(pathOrUri, name, true) },
+            onDismiss = { browsingDiskFolder = null },
+        )
     }
 }

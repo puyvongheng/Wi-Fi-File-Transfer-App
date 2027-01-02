@@ -277,6 +277,7 @@ class TransferBubbleWidget(QFrame):
         root = QVBoxLayout(self)
         root.setContentsMargins(10, 10, 10, 10)
         root.setSpacing(6)
+        self._root_layout = root
 
         if recipient_label:
             rec_lbl = QLabel(recipient_label)
@@ -376,10 +377,10 @@ class TransferBubbleWidget(QFrame):
         btn_row = QHBoxLayout(self._btn_container)
         btn_row.setContentsMargins(0, 0, 0, 0)
         btn_row.setSpacing(6)
-        self._btn_pause = QPushButton("Pause")
-        self._btn_resume = QPushButton("Resume")
-        self._btn_cancel = QPushButton("Cancel")
-        self._btn_retry = QPushButton("Retry")
+        self._btn_pause = QPushButton("⏸ Pause")
+        self._btn_resume = QPushButton("▶ Resume")
+        self._btn_cancel = QPushButton("✕ Stop")
+        self._btn_retry = QPushButton("▶ Resume / Retry")
         for b in (self._btn_pause, self._btn_resume, self._btn_cancel, self._btn_retry):
             b.setStyleSheet("padding: 4px 10px; font-size: 11px; border-radius: 7px;")
             btn_row.addWidget(b)
@@ -592,7 +593,7 @@ class TransferBubbleWidget(QFrame):
             self._stats_label.setText(stats_text)
             self._detail_label.setText(transfer.status.replace("_", " ").capitalize())
 
-        is_active = transfer.status == "transferring"
+        is_active = transfer.status in ("queued", "connecting", "transferring")
         is_paused = transfer.status == "paused"
         is_cancelable = transfer.status in ("queued", "connecting", "awaiting_approval", "transferring", "paused")
         is_retryable = transfer.direction == "outgoing" and transfer.status in ("failed", "cancelled", "rejected")
@@ -604,17 +605,25 @@ class TransferBubbleWidget(QFrame):
         showing_mosaic = bool(media_paths) and not self._is_audio
         if showing_mosaic:
             self._build_media_mosaic(media_paths)
+            self._root_layout.setContentsMargins(0, 0, 0, 0)
+            self._root_layout.setSpacing(4)
+            self.setStyleSheet("QFrame#TransferCard { border: none; padding: 0px; }")
             caption = (
                 f"{transfer.file_name}  •  {stats_text}"
                 if len(media_paths) == 1
                 else f"{len(media_paths)} media  •  {stats_text}"
             )
             self._compact_stats_lbl.setText(caption)
+            self._compact_stats_lbl.setStyleSheet("padding: 0px 8px 6px 8px;")
             self._compact_stats_lbl.setVisible(True)
             self._header_widget.setVisible(False)
         else:
             self._clear_mosaic()
+            self._root_layout.setContentsMargins(10, 10, 10, 10)
+            self._root_layout.setSpacing(6)
+            self.setStyleSheet("")
             self._mosaic_host.setVisible(False)
+            self._compact_stats_lbl.setStyleSheet("")
             self._compact_stats_lbl.setVisible(False)
             self._header_widget.setVisible(True)
 

@@ -181,6 +181,7 @@ class MainWindow(QMainWindow):
             w.installEventFilter(self)
 
         self._apply_theme(controller.config.theme)
+        self.history_view.set_download_dir(controller.config.download_dir)
         self.settings_view.set_transfer_stats(self.controller.get_transfer_stats())
         self._setup_tray(logo_pm)
         self._wire_signals()
@@ -385,6 +386,7 @@ class MainWindow(QMainWindow):
         if page == "chat":
             self.stack.setCurrentIndex(0)
         elif page == "history":
+            self.history_view.set_download_dir(self.controller.config.download_dir)
             self.history_view.set_transfers(self.controller.list_transfers())
             self.stack.setCurrentIndex(1)
         elif page == "notifications":
@@ -1185,6 +1187,28 @@ class MainWindow(QMainWindow):
             self._open_transfer_file(transfer_id)
 
     def _open_transfer_file(self, transfer_id: str) -> None:
+        if transfer_id.startswith("disk:"):
+            target = self.controller.config.download_path / transfer_id[5:]
+            if target.is_dir():
+                if sys.platform == "win32":
+                    os.startfile(str(target))
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", str(target)])
+                else:
+                    subprocess.Popen(["xdg-open", str(target)])
+                return
+            if target.is_file():
+                ext = target.suffix.lower()
+                if ext in IMAGE_EXTS or ext in VIDEO_EXTS:
+                    MediaLightboxDialog([target], 0, self).exec()
+                    return
+                if sys.platform == "win32":
+                    os.startfile(str(target))
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", str(target)])
+                else:
+                    subprocess.Popen(["xdg-open", str(target)])
+            return
         tr = self.controller.get_transfer(transfer_id)
         if not tr:
             return
@@ -1223,8 +1247,11 @@ class MainWindow(QMainWindow):
             self._open_transfer_folder(transfer_id)
 
     def _open_transfer_folder(self, transfer_id: str) -> None:
-        tr = self.controller.get_transfer(transfer_id)
-        target = Path(tr.local_root_path) if tr and tr.local_root_path else self.controller.config.download_path
+        if transfer_id.startswith("disk:"):
+            target = self.controller.config.download_path / transfer_id[5:]
+        else:
+            tr = self.controller.get_transfer(transfer_id)
+            target = Path(tr.local_root_path) if tr and tr.local_root_path else self.controller.config.download_path
         folder = target if target.is_dir() else target.parent
         if not folder.exists():
             folder = self.controller.config.download_path

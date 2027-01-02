@@ -70,6 +70,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
@@ -1104,23 +1105,12 @@ private fun TelegramMediaAlbumBubble(
                 onLongClick = onLongClick,
             ),
         shape = bubbleShape,
-        color = if (isOutgoing) cs.primaryContainer.copy(alpha = 0.42f) else cs.surfaceContainer,
-        border = BorderStroke(1.dp, if (isOutgoing) cs.primary.copy(alpha = 0.45f) else cs.outlineVariant),
+        color = if (isOutgoing) cs.primaryContainer.copy(alpha = 0.28f) else cs.surfaceContainer,
+        border = null,
     ) {
-        Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (senderLabel.isNotBlank()) {
-                Text(
-                    text = senderLabel,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isOutgoing) cs.primary else cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                )
-            }
+        Column(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp)),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 when (count) {
@@ -1187,7 +1177,7 @@ private fun TelegramMediaAlbumBubble(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -1217,21 +1207,24 @@ private fun TelegramMediaAlbumBubble(
             if (transfer.status !in listOf("completed", "failed", "rejected", "cancelled")) {
                 LinearProgressIndicator(
                     progress = { (transfer.progress / 100.0).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
                     color = cs.primary,
                     trackColor = cs.surfaceContainerHighest,
                 )
-                Row(modifier = Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (transfer.status == "transferring") {
-                        TextButton(onClick = onPause, contentPadding = PaddingValues(0.dp)) { Text("Pause", color = cs.onSurface, fontSize = 11.sp) }
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (transfer.status in listOf("queued", "connecting", "awaiting_approval", "transferring")) {
+                        TransferControlPill("Pause", Icons.Default.Pause, cs.surfaceContainerHighest, cs.onSurface, onPause)
                     } else if (transfer.status == "paused") {
-                        TextButton(onClick = onResume, contentPadding = PaddingValues(0.dp)) { Text("Resume", color = cs.onSurface, fontSize = 11.sp) }
+                        TransferControlPill("Resume", Icons.Default.PlayArrow, cs.primary, Color.White, onResume)
                     }
-                    TextButton(onClick = onCancel, contentPadding = PaddingValues(0.dp)) { Text("Cancel", color = KoyFailedText, fontSize = 11.sp) }
+                    TransferControlPill("Stop", Icons.Default.Stop, KoyFailedBg, KoyFailedText, onCancel)
                 }
             } else if (transfer.status in listOf("failed", "rejected", "cancelled") && isOutgoing) {
-                TextButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                    Text("Retry", color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    TransferControlPill("Resume / Retry", Icons.Default.PlayArrow, cs.primary, Color.White, onRetry)
                 }
             }
         }
@@ -1427,13 +1420,14 @@ private fun SlateFileTransferCard(
                             color = cs.primary,
                             trackColor = cs.surfaceContainerHighest,
                         )
+                        Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (transfer.status == "transferring") {
-                                TextButton(onClick = onPause, contentPadding = PaddingValues(0.dp)) { Text("Pause", color = cs.onSurface, fontSize = 11.sp) }
+                            if (transfer.status in listOf("queued", "connecting", "awaiting_approval", "transferring")) {
+                                TransferControlPill("Pause", Icons.Default.Pause, cs.surfaceContainerHighest, cs.onSurface, onPause)
                             } else if (transfer.status == "paused") {
-                                TextButton(onClick = onResume, contentPadding = PaddingValues(0.dp)) { Text("Resume", color = cs.onSurface, fontSize = 11.sp) }
+                                TransferControlPill("Resume", Icons.Default.PlayArrow, cs.primary, Color.White, onResume)
                             }
-                            TextButton(onClick = onCancel, contentPadding = PaddingValues(0.dp)) { Text("Cancel", color = KoyFailedText, fontSize = 11.sp) }
+                            TransferControlPill("Stop", Icons.Default.Stop, KoyFailedBg, KoyFailedText, onCancel)
                         }
                     }
                 }
@@ -1441,19 +1435,32 @@ private fun SlateFileTransferCard(
 
             if (transfer.status in listOf("failed", "rejected", "cancelled") && isOutgoing) {
                 Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(10.dp))
-                        .background(cs.surfaceContainerHighest.copy(alpha = 0.6f))
-                        .clickable { onRetry() }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                ) {
-                    Text("Retry", color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
+                TransferControlPill("Resume / Retry", Icons.Default.PlayArrow, cs.primary, Color.White, onRetry)
             }
         }
         }
+    }
+}
+
+@Composable
+private fun TransferControlPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    bg: Color,
+    fg: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(14.dp))
+        Text(label, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

@@ -2,6 +2,7 @@ package com.koyshare.app.util
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -13,7 +14,10 @@ import android.graphics.pdf.PdfRenderer
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.LruCache
 import android.webkit.MimeTypeMap
@@ -31,6 +35,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Represents a real file discovered on device storage (MediaStore, SAF tree, or Download/KOY SHARE)
+ * so previously received files remain visible even after uninstall/reinstall.
+ */
+data class DiskStoredFile(
+    val uriOrPath: String,
+    val relativePath: String,
+    val fileName: String,
+    val sizeBytes: Long,
+    val lastModifiedMs: Long,
+)
 
 /**
  * Helpers for image/PDF thumbnail generation, file opening via FileProvider, and timestamps.
@@ -653,5 +669,154 @@ object MediaHelper {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Scans saved files across (1) custom SAF folder tree, (2) MediaStore Downloads/Images/Video/Audio
+     * under KOY SHARE, and (3) direct Download/KOY SHARE directory (skips Profile/ backups and .koypart).
+     */
+    suspend fun scanStoredKoyShareFiles(
+        context: Context,
+        customTreeUri: String = "",
+    ): List<DiskStoredFile> = withContext(Dispatchers.IO) {
+        val results = ArrayList<DiskStoredFile>()
+        val seenKeys = HashSet<String>()
+
+        fun addIfUnique(item: DiskStoredFile) {
+            if (item.fileName.isBlank() || item.fileName.endsWith(".koypart", ignoreCase = true)) return
+            val normRel = item.relativePath.replace('\\', '/').trim('/')
+            if (normRel.isEmpty()) return
+            if (normRel.startsWith("Profile/", ignoreCase = true) || normRel.contains("/Profile/", ignoreCase = true)) {
+                return
+            }
+            val key = "${normRel.lowercase()}|${item.sizeBytes}"
+            if (seenKeys.add(key)) {
+                results.add(item.copy(relativePath = normRel))
+            }
+        }
+
+        // 1. Custom SAF tree URI (also works after user selects Download/KOY SHARE to restore old files)
+        if (customTreeUri.isNotBlank()) {
+            try {
+                val treeUri = Uri.parse(customTreeUri)
+                val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                fun walkTree(parentDocId: String, prefix: String, depth: Int) {
+                    if (depth > 4 || results.size >= 500) return
+                    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+                    val projection = arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        DocumentsContract.Document.COLUMN_SIZE,
+                        DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    )
+                    context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                        val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                        val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                        val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                        val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                        val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                        while (cursor.moveToNext() && results.size < 500) {
+                            val docId = if (idIdx >= 0) cursor.getString(idIdx) else null
+                            val name = if (nameIdx >= 0) cursor.getString(nameIdx) else null
+                            if (docId.isNullOrBlank() || name.isNullOrBlank()) continue
+                            val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else ""
+                            val rel = if (prefix.isEmpty()) name else "$prefix/$name"
+                            if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                                if (!name.equals("Profile", ignoreCase = true)) {
+                                    walkTree(docId, rel, depth + 1)
+                                }
+                            } else {
+                                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                                val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
+                                val mod = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
+                                addIfUnique(DiskStoredFile(docUri.toString(), rel, name, size, mod))
+                            }
+                        }
+                    }
+                }
+                walkTree(rootDocId, "", 0)
+            } catch (_: Exception) {
+            }
+        }
+
+        // 2. MediaStore (API 29+): Downloads, Images, Video, Audio under KOY SHARE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val collections = listOf(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            )
+            val projection = arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_MODIFIED,
+            )
+            for (collection in collections) {
+                try {
+                    context.contentResolver.query(
+                        collection,
+                        projection,
+                        "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                        arrayOf("%KOY SHARE%"),
+                        "${MediaStore.MediaColumns.DATE_MODIFIED} DESC",
+                    )?.use { cursor ->
+                        val idIdx = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                        val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                        val relIdx = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                        val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                        val modIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                        while (cursor.moveToNext() && results.size < 500) {
+                            if (idIdx < 0 || nameIdx < 0) continue
+                            val id = cursor.getLong(idIdx)
+                            val name = cursor.getString(nameIdx) ?: continue
+                            val rawRelDir = if (relIdx >= 0 && !cursor.isNull(relIdx)) cursor.getString(relIdx) else ""
+                            val subDir = rawRelDir.replace('\\', '/')
+                                .substringAfter("KOY SHARE/", missingDelimiterValue = "")
+                                .trim('/')
+                            val rel = if (subDir.isEmpty()) name else "$subDir/$name"
+                            val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
+                            val modSec = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
+                            val uri = ContentUris.withAppendedId(collection, id)
+                            addIfUnique(DiskStoredFile(uri.toString(), rel, name, size, modSec * 1000L))
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        // 3. Direct filesystem scan of Download/KOY SHARE (works on Android 8–10 or when granted)
+        try {
+            val publicRoot = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "KOY SHARE",
+            )
+            if (publicRoot.exists() && publicRoot.isDirectory && publicRoot.canRead()) {
+                fun walkDir(dir: File, prefix: String, depth: Int) {
+                    if (depth > 4 || results.size >= 500) return
+                    val children = dir.listFiles() ?: return
+                    for (f in children) {
+                        if (results.size >= 500) break
+                        val rel = if (prefix.isEmpty()) f.name else "$prefix/${f.name}"
+                        if (f.isDirectory) {
+                            if (!f.name.equals("Profile", ignoreCase = true)) {
+                                walkDir(f, rel, depth + 1)
+                            }
+                        } else if (f.isFile) {
+                            addIfUnique(DiskStoredFile(f.absolutePath, rel, f.name, f.length(), f.lastModified()))
+                        }
+                    }
+                }
+                walkDir(publicRoot, "", 0)
+            }
+        } catch (_: Exception) {
+        }
+
+        results.sortByDescending { it.lastModifiedMs }
+        results
     }
 }

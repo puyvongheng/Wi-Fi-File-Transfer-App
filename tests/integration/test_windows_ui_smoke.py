@@ -223,6 +223,15 @@ def test_windows_ui_headless_smoke(tmp_path: Path) -> None:
         assert len(window.history_view._bubbles) == 0
         window.history_view._type_filter.setCurrentText("All Types")
 
+        # Verify disk recovery shows old files from download_dir even when DB is empty
+        old_disk_file = Path(cfg.download_dir) / "old_backup_notes.txt"
+        old_disk_file.parent.mkdir(parents=True, exist_ok=True)
+        old_disk_file.write_text("recovered after reinstall", encoding="utf-8")
+        window.history_view.set_download_dir(cfg.download_dir)
+        window.history_view.set_transfers([])
+        assert "disk:old_backup_notes.txt" in window.history_view._bubbles
+        old_disk_file.unlink(missing_ok=True)
+
         # Verify responsive mobile-like compact layout & desktop restoration
         window.resize(420, 680)
         window._update_responsive_layout()
