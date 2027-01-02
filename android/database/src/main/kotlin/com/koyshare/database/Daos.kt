@@ -54,6 +54,9 @@ interface DeviceDao {
     @Query("SELECT * FROM devices WHERE trustStatus = 'trusted' ORDER BY deviceName ASC")
     suspend fun getTrusted(): List<DeviceEntity>
 
+    @Query("SELECT * FROM devices ORDER BY lastSeen DESC")
+    suspend fun getAll(): List<DeviceEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(device: DeviceEntity)
 
@@ -144,6 +147,9 @@ interface MessageDao {
 
     @Query("UPDATE messages SET status = 'seen' WHERE id IN (:ids) AND status != 'seen'")
     suspend fun markSeen(ids: List<String>)
+
+    @Query("SELECT * FROM messages ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun getAllForBackup(limit: Int = 2000): List<MessageEntity>
 }
 
 @Dao
@@ -156,6 +162,9 @@ interface TransferDao {
 
     @Query("SELECT * FROM transfers WHERE transferId = :transferId LIMIT 1")
     suspend fun getByTransferId(transferId: String): TransferEntity?
+
+    @Query("SELECT * FROM transfers ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun getAllForBackup(limit: Int = 1000): List<TransferEntity>
 
     @Query("UPDATE transfers SET sourceDevice = :newId WHERE sourceDevice = :oldId")
     suspend fun migrateSourceDevice(oldId: String, newId: String)

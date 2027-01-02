@@ -64,6 +64,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val typingPeers: StateFlow<Set<String>> = app.transferEngine.typingPeers
     val avatarRevision: StateFlow<Long> = AvatarStore.revision
 
+    init {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.koyshare.app.util.ChatBackupStore.restoreIfEmpty(app, app.repository)
+            var lastBackupTs = 0L
+            kotlinx.coroutines.flow.combine(
+                app.repository.observeTransfers(),
+                app.repository.observeLatestMessagesPerDevice(),
+            ) { trs, msgs -> trs.size to msgs.map { it.createdAt }.maxOrNull() }.collect {
+                val now = System.currentTimeMillis()
+                if (now - lastBackupTs >= 4_000L) {
+                    lastBackupTs = now
+                    com.koyshare.app.util.ChatBackupStore.exportBackup(app, app.repository)
+                }
+            }
+        }
+    }
+
     fun setActiveDeviceChat(deviceId: String?) = app.repository.setActiveDeviceChat(deviceId)
     fun setActiveGroupChat(groupId: String?) = app.repository.setActiveGroupChat(groupId)
 

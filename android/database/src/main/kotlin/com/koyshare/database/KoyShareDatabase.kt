@@ -247,6 +247,33 @@ class KoyShareRepository(private val db: KoyShareDatabase) {
     suspend fun getTransfer(transferId: String): TransferEntity? =
         db.transferDao().getByTransferId(transferId)
 
+    suspend fun getAllDevicesForBackup(): List<DeviceEntity> =
+        db.deviceDao().getAll()
+
+    suspend fun getAllMessagesForBackup(limit: Int = 2000): List<MessageEntity> =
+        db.messageDao().getAllForBackup(limit)
+
+    suspend fun getAllTransfersForBackup(limit: Int = 1000): List<TransferEntity> =
+        db.transferDao().getAllForBackup(limit)
+
+    suspend fun restoreDeviceIfAbsent(device: DeviceEntity) {
+        if (db.deviceDao().getById(device.id) == null) {
+            db.deviceDao().upsert(device.copy(connectionStatus = "offline"))
+        }
+    }
+
+    suspend fun restoreMessage(message: MessageEntity) {
+        db.conversationDao().insertIfAbsent(
+            ConversationEntity(
+                id = message.conversationId,
+                deviceId = message.deviceId,
+                lastActivity = message.createdAt,
+            ),
+        )
+        db.messageDao().upsert(message)
+        db.conversationDao().touch(message.conversationId, message.createdAt)
+    }
+
     suspend fun upsertTransferItems(items: List<TransferItemEntity>) {
         db.transferItemDao().upsertAll(items)
     }
