@@ -586,12 +586,21 @@ fun DevicesScreen(
                             unreadCount = unreadDeviceCounts[dev.id] ?: 0,
                             onClick = {
                                 if (selectMode) {
-                                    if (checked) selectedIds.remove(dev.id) else selectedIds.add(dev.id)
+                                    if (checked) {
+                                        selectedIds.remove(dev.id)
+                                        if (selectedIds.isEmpty()) selectMode = false
+                                    } else {
+                                        selectedIds.add(dev.id)
+                                    }
                                 } else {
                                     onDeviceClick(dev)
                                 }
                             },
-                            onLongClick = { actionDevice = dev },
+                            onLongClick = {
+                                selectMode = true
+                                if (dev.id !in selectedIds) selectedIds.add(dev.id)
+                            },
+                            onMoreClick = { actionDevice = dev },
                         )
                     }
                 }
@@ -971,6 +980,7 @@ private fun DeviceRowCard(
     unreadCount: Int,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onMoreClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val online = dev.connectionStatus == "online"
@@ -1055,6 +1065,19 @@ private fun DeviceRowCard(
                     if (unreadCount > 0) {
                         UnreadCountPill(unreadCount)
                     }
+                }
+            }
+            if (!selectMode) {
+                IconButton(
+                    onClick = onMoreClick,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "More",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
