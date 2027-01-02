@@ -52,6 +52,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.automirrored.filled.ScreenShare
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
@@ -81,17 +82,21 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -186,7 +191,7 @@ private val WAVE_BARS = floatArrayOf(
     0.42f, 0.88f, 0.52f, 0.34f, 0.75f, 0.40f, 0.26f, 0.50f, 0.22f, 0.30f,
 )
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceChatScreen(
     device: DeviceEntity,
@@ -428,101 +433,8 @@ fun DeviceChatScreen(
                         }
                     }
 
-                    Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More", tint = cs.onSurface)
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            containerColor = cs.surfaceContainer,
-                        ) {
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.Search,
-                                        contentDescription = null,
-                                        tint = if (searchOpen) cs.primary else cs.onSurfaceVariant,
-                                    )
-                                },
-                                text = { Text(if (searchOpen) "Close Search" else "Search Chat", color = cs.onSurface) },
-                                onClick = {
-                                    menuExpanded = false
-                                    searchOpen = !searchOpen
-                                    if (!searchOpen) searchQuery = ""
-                                },
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.Call,
-                                        contentDescription = null,
-                                        tint = if (online) cs.primary else cs.onSurfaceVariant,
-                                    )
-                                },
-                                text = { Text("Voice Call", color = if (online) cs.onSurface else cs.onSurfaceVariant) },
-                                enabled = online,
-                                onClick = {
-                                    menuExpanded = false
-                                    launchCall("audio")
-                                },
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.Videocam,
-                                        contentDescription = null,
-                                        tint = if (online) KoyCallGreen else cs.onSurfaceVariant,
-                                    )
-                                },
-                                text = { Text("Video Call", color = if (online) cs.onSurface else cs.onSurfaceVariant) },
-                                enabled = online,
-                                onClick = {
-                                    menuExpanded = false
-                                    launchCall("video")
-                                },
-                            )
-                            if (online) {
-                                DropdownMenuItem(
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.ScreenShare,
-                                            contentDescription = null,
-                                            tint = cs.primary,
-                                        )
-                                    },
-                                    text = { Text("Share Screen", color = cs.onSurface) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        launchCall("screen")
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = cs.onSurfaceVariant) },
-                                text = { Text("View Profile / Info", color = cs.onSurface) },
-                                onClick = {
-                                    menuExpanded = false
-                                    showProfileDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = cs.primary) },
-                                text = { Text(if (isTrusted) "Untrust Device" else "Trust Device", color = cs.onSurface) },
-                                onClick = {
-                                    menuExpanded = false
-                                    viewModel.setTrust(device.id, if (isTrusted) TrustStatus.UNKNOWN else TrustStatus.TRUSTED)
-                                },
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Default.Block, contentDescription = null, tint = KoyDanger) },
-                                text = { Text("Block Device", color = KoyDanger) },
-                                onClick = {
-                                    menuExpanded = false
-                                    viewModel.setTrust(device.id, TrustStatus.BLOCKED)
-                                },
-                            )
-                        }
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "More", tint = cs.onSurface)
                     }
                 }
             }
@@ -978,40 +890,178 @@ fun DeviceChatScreen(
         )
     }
 
-    deleteTransferTarget?.let { tr ->
-        val canForward = tr.status == "completed" || tr.direction == "outgoing"
-        AlertDialog(
-            onDismissRequest = { deleteTransferTarget = null },
+    if (menuExpanded) {
+        val headerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { menuExpanded = false },
+            sheetState = headerSheetState,
             containerColor = cs.surfaceContainerLow,
-            titleContentColor = cs.onSurface,
-            textContentColor = cs.onSurface,
-            title = { Text(tr.fileName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            text = {
-                Column {
-                    if (canForward) {
-                        Text(
-                            "Forward...",
-                            color = cs.primary,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                forwardTransferTarget = tr
-                                deleteTransferTarget = null
-                            }.padding(vertical = 10.dp),
+            contentColor = cs.onSurface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp),
+            ) {
+                Text(
+                    device.deviceName,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+                HorizontalDivider(color = cs.outlineVariant)
+                ListItem(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        menuExpanded = false
+                        searchOpen = !searchOpen
+                        if (!searchOpen) searchQuery = ""
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null,
+                            tint = if (searchOpen) cs.primary else cs.onSurfaceVariant,
                         )
-                    }
-                    Text(
-                        "Delete from Chat",
-                        color = KoyDanger,
+                    },
+                    headlineContent = { Text(if (searchOpen) "Close Search" else "Search Chat") },
+                )
+                ListItem(
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = online) {
+                        menuExpanded = false
+                        launchCall("audio")
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = {
+                        Icon(
+                            Icons.Default.Call,
+                            contentDescription = null,
+                            tint = if (online) cs.primary else cs.onSurfaceVariant,
+                        )
+                    },
+                    headlineContent = {
+                        Text("Voice Call", color = if (online) cs.onSurface else cs.onSurfaceVariant)
+                    },
+                )
+                ListItem(
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = online) {
+                        menuExpanded = false
+                        launchCall("video")
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = {
+                        Icon(
+                            Icons.Default.Videocam,
+                            contentDescription = null,
+                            tint = if (online) KoyCallGreen else cs.onSurfaceVariant,
+                        )
+                    },
+                    headlineContent = {
+                        Text("Video Call", color = if (online) cs.onSurface else cs.onSurfaceVariant)
+                    },
+                )
+                if (online) {
+                    ListItem(
                         modifier = Modifier.fillMaxWidth().clickable {
-                            viewModel.deleteTransfer(tr.transferId)
-                            deleteTransferTarget = null
-                        }.padding(vertical = 10.dp),
+                            menuExpanded = false
+                            launchCall("screen")
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ScreenShare,
+                                contentDescription = null,
+                                tint = cs.primary,
+                            )
+                        },
+                        headlineContent = { Text("Share Screen") },
                     )
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { deleteTransferTarget = null }) { Text("Close") } },
-        )
+                ListItem(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        menuExpanded = false
+                        showProfileDialog = true
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { Icon(Icons.Default.Person, contentDescription = null, tint = cs.onSurfaceVariant) },
+                    headlineContent = { Text("View Profile / Info") },
+                )
+                ListItem(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        menuExpanded = false
+                        viewModel.setTrust(device.id, if (isTrusted) TrustStatus.UNKNOWN else TrustStatus.TRUSTED)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = cs.primary) },
+                    headlineContent = { Text(if (isTrusted) "Untrust Device" else "Trust Device") },
+                )
+                HorizontalDivider(color = cs.outlineVariant, modifier = Modifier.padding(vertical = 4.dp))
+                ListItem(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        menuExpanded = false
+                        viewModel.setTrust(device.id, TrustStatus.BLOCKED)
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { Icon(Icons.Default.Block, contentDescription = null, tint = KoyDanger) },
+                    headlineContent = { Text("Block Device", color = KoyDanger) },
+                )
+            }
+        }
+    }
+
+    deleteTransferTarget?.let { tr ->
+        val canForward = tr.status == "completed" || tr.direction == "outgoing"
+        val actionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { deleteTransferTarget = null },
+            sheetState = actionSheetState,
+            containerColor = cs.surfaceContainerLow,
+            contentColor = cs.onSurface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp),
+            ) {
+                Text(
+                    tr.fileName,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+                HorizontalDivider(color = cs.outlineVariant)
+                if (canForward) {
+                    ListItem(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            forwardTransferTarget = tr
+                            deleteTransferTarget = null
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = cs.primary)
+                        },
+                        headlineContent = { Text("Forward...", color = cs.primary, fontWeight = FontWeight.Medium) },
+                    )
+                }
+                ListItem(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        viewModel.deleteTransfer(tr.transferId)
+                        deleteTransferTarget = null
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { Icon(Icons.Default.Delete, contentDescription = null, tint = KoyDanger) },
+                    headlineContent = { Text("Delete from Chat", color = KoyDanger) },
+                )
+            }
+        }
     }
 
     forwardTextTarget?.let { msgText ->
