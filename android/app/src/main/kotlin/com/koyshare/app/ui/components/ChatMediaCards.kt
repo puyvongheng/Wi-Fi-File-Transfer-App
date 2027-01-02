@@ -25,12 +25,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -59,9 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.koyshare.app.ui.theme.ChatBubbleOutEnd
 import com.koyshare.app.ui.theme.ChatBubbleOutStart
-import com.koyshare.app.ui.theme.ChatCardBorderDark
-import com.koyshare.app.ui.theme.ChatCardDark
-import com.koyshare.app.ui.theme.ChatMutedDark
 import com.koyshare.app.ui.theme.KoyBlue
 import com.koyshare.app.ui.theme.KoyFailedText
 import com.koyshare.app.util.KoyMediaNotificationHelper
@@ -215,23 +213,24 @@ fun InlineAudioPlayerCard(
         MediaHelper.extensionOf(transfer.fileName).uppercase().ifBlank { "AUDIO" }
     }
 
+    val cs = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(0.92f),
         shape = RoundedCornerShape(16.dp),
-        color = ChatCardDark,
-        border = BorderStroke(1.dp, ChatCardBorderDark),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             if (headerBadge.isNotBlank()) {
                 Text(
                     headerBadge,
-                    color = KoyBlue,
+                    color = cs.primary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .padding(bottom = 6.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(cs.onSurface.copy(alpha = 0.08f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             }
@@ -242,7 +241,7 @@ fun InlineAudioPlayerCard(
                         .clip(RoundedCornerShape(14.dp))
                         .background(
                             if (canPlay) Brush.linearGradient(listOf(ChatBubbleOutStart, ChatBubbleOutEnd))
-                            else Brush.linearGradient(listOf(Color(0xFF2E3744), Color(0xFF2E3744))),
+                            else Brush.linearGradient(listOf(cs.surfaceContainerHighest, cs.surfaceContainerHighest)),
                         )
                         .clickable(enabled = canPlay || (transfer.status == "failed" && onRetry != null)) {
                             if (transfer.status == "failed" && onRetry != null) {
@@ -331,7 +330,7 @@ fun InlineAudioPlayerCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = displayTitle,
-                        color = Color.White,
+                        color = cs.onSurface,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp,
                         maxLines = 1,
@@ -344,7 +343,7 @@ fun InlineAudioPlayerCard(
                         } else {
                             "$clockText  •  $timeLabel"
                         },
-                        color = if (transfer.status == "failed") KoyFailedText else ChatMutedDark,
+                        color = if (transfer.status == "failed") KoyFailedText else cs.onSurfaceVariant,
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -352,7 +351,7 @@ fun InlineAudioPlayerCard(
                     Spacer(Modifier.height(1.dp))
                     Text(
                         text = statsLine,
-                        color = ChatMutedDark.copy(alpha = 0.85f),
+                        color = cs.onSurfaceVariant.copy(alpha = 0.85f),
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -361,7 +360,7 @@ fun InlineAudioPlayerCard(
 
                 if (canPlay) {
                     IconButton(onClick = onOpenExternal, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.OpenInNew, contentDescription = "Open external", tint = ChatMutedDark, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open external", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -378,9 +377,9 @@ fun InlineAudioPlayerCard(
                     },
                     valueRange = 0f..totalDurMs.toFloat(),
                     colors = SliderDefaults.colors(
-                        thumbColor = KoyBlue,
-                        activeTrackColor = KoyBlue,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.18f),
+                        thumbColor = cs.primary,
+                        activeTrackColor = cs.primary,
+                        inactiveTrackColor = cs.onSurface.copy(alpha = 0.18f),
                     ),
                     modifier = Modifier.fillMaxWidth().height(26.dp),
                 )
@@ -455,16 +454,17 @@ fun InlineVoiceNoteCard(
     val shownMs = if (isPlaying || positionMs > 0) positionMs else durationMs
     val clock = MediaHelper.formatAudioClock(shownMs)
 
+    val cs = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = ChatCardDark,
-        border = BorderStroke(1.dp, ChatCardBorderDark),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             if (headerBadge.isNotBlank()) {
                 Text(
                     headerBadge,
-                    color = KoyBlue,
+                    color = cs.primary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(bottom = 5.dp),
@@ -550,11 +550,11 @@ fun InlineVoiceNoteCard(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(
                             "$clock, ${FormatUtils.formatBytes(transfer.fileSize)}",
-                            color = ChatMutedDark,
+                            color = cs.onSurfaceVariant,
                             fontSize = 11.sp,
                         )
-                        Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(KoyBlue))
-                        Text(timeLabel, color = ChatMutedDark, fontSize = 11.sp)
+                        Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(cs.primary))
+                        Text(timeLabel, color = cs.onSurfaceVariant, fontSize = 11.sp)
                     }
                 }
             }

@@ -26,15 +26,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,12 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.koyshare.app.ui.theme.ChatBgDark
-import com.koyshare.app.ui.theme.ChatCardBorderDark
-import com.koyshare.app.ui.theme.ChatCardDark
-import com.koyshare.app.ui.theme.ChatIconBoxDark
-import com.koyshare.app.ui.theme.ChatMutedDark
-import com.koyshare.app.ui.theme.ChatTopPillDark
 import com.koyshare.app.ui.theme.KoyBlue
 import com.koyshare.app.util.MediaHelper
 import com.koyshare.core.model.FormatUtils
@@ -200,11 +195,12 @@ fun TransferFolderBrowserDialog(
 
     val breadcrumb = if (currentPrefix.isEmpty()) transferTitle else currentPrefix.trimEnd('/').replace("/", " / ")
 
+    val cs = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = ChatBgDark, contentColor = Color.White) {
+        Surface(modifier = Modifier.fillMaxSize(), color = cs.background, contentColor = cs.onBackground) {
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 // Header
-                Surface(color = ChatTopPillDark, shadowElevation = 2.dp) {
+                Surface(color = cs.surfaceContainerLow, shadowElevation = 2.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -218,21 +214,21 @@ fun TransferFolderBrowserDialog(
                                 onDismiss()
                             }
                         }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = cs.onSurface)
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(breadcrumb, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${subDirs.size} folder(s) • ${filesHere.size} file(s)", color = ChatMutedDark, fontSize = 12.sp)
+                            Text(breadcrumb, color = cs.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${subDirs.size} folder(s) • ${filesHere.size} file(s)", color = cs.onSurfaceVariant, fontSize = 12.sp)
                         }
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurface)
                         }
                     }
                 }
 
                 if (items.isEmpty()) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("No indexed items available for this transfer.", color = ChatMutedDark)
+                        Text("No indexed items available for this transfer.", color = cs.onSurfaceVariant)
                     }
                 } else {
                     LazyColumn(
@@ -244,20 +240,20 @@ fun TransferFolderBrowserDialog(
                             Surface(
                                 modifier = Modifier.fillMaxWidth().clickable { currentPrefix = "$currentPrefix$dirName/" },
                                 shape = RoundedCornerShape(14.dp),
-                                color = ChatCardDark,
-                                border = BorderStroke(1.dp, ChatCardBorderDark),
+                                color = cs.surfaceContainer,
+                                border = BorderStroke(1.dp, cs.outlineVariant),
                             ) {
                                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(
-                                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(KoyBlue.copy(alpha = 0.2f)),
+                                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(cs.primary.copy(alpha = 0.16f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(Icons.Default.Folder, contentDescription = null, tint = KoyBlue, modifier = Modifier.size(26.dp))
+                                        Icon(Icons.Default.Folder, contentDescription = null, tint = cs.primary, modifier = Modifier.size(26.dp))
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(dirName, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("$count item(s) • Tap to open folder", color = ChatMutedDark, fontSize = 12.sp)
+                                        Text(dirName, color = cs.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("$count item(s) • Tap to open folder", color = cs.onSurfaceVariant, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -286,8 +282,8 @@ fun TransferFolderBrowserDialog(
                                     }
                                 },
                                 shape = RoundedCornerShape(14.dp),
-                                color = ChatCardDark,
-                                border = BorderStroke(1.dp, ChatCardBorderDark),
+                                color = cs.surfaceContainer,
+                                border = BorderStroke(1.dp, cs.outlineVariant),
                             ) {
                                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     when {
@@ -308,24 +304,24 @@ fun TransferFolderBrowserDialog(
                                             )
                                         }
                                         else -> Box(
-                                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(ChatIconBoxDark),
+                                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(cs.surfaceContainerHighest),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            Text(ext.take(4), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                            Text(ext.take(4), color = cs.onSurface, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                         }
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(fileName, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(fileName, color = cs.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
                                             "${FormatUtils.formatBytes(item.fileSize)} • $ext • ${if (isAudio) "Tap to play" else "Tap to open"}",
-                                            color = ChatMutedDark,
+                                            color = cs.onSurfaceVariant,
                                             fontSize = 12.sp,
                                         )
                                     }
                                     if (item.localPath.isNotBlank()) {
                                         IconButton(onClick = { MediaHelper.openFileExternally(context, item.localPath, fileName) }) {
-                                            Icon(Icons.Default.OpenInNew, contentDescription = "Open", tint = ChatMutedDark, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -336,26 +332,26 @@ fun TransferFolderBrowserDialog(
 
                 // Bottom mini player bar when playing an MP3/audio inside a folder
                 if (playingItemPath.isNotBlank()) {
-                    Surface(color = ChatTopPillDark, shadowElevation = 4.dp) {
+                    Surface(color = cs.surfaceContainerLow, shadowElevation = 4.dp) {
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
                             if (durMs > 0) {
                                 LinearProgressIndicator(
                                     progress = { (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) },
                                     modifier = Modifier.fillMaxWidth().height(3.dp),
-                                    color = KoyBlue,
-                                    trackColor = Color.White.copy(alpha = 0.2f),
+                                    color = cs.primary,
+                                    trackColor = cs.onSurface.copy(alpha = 0.2f),
                                 )
                                 Spacer(Modifier.height(6.dp))
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.MusicNote, contentDescription = null, tint = KoyBlue, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.MusicNote, contentDescription = null, tint = cs.primary, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(playingTitle, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${MediaHelper.formatAudioClock(posMs)} / ${MediaHelper.formatAudioClock(durMs)}", color = ChatMutedDark, fontSize = 11.sp)
+                                    Text(playingTitle, color = cs.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${MediaHelper.formatAudioClock(posMs)} / ${MediaHelper.formatAudioClock(durMs)}", color = cs.onSurfaceVariant, fontSize = 11.sp)
                                 }
                                 IconButton(onClick = { toggleAudio(playingItemPath, playingTitle) }) {
-                                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, tint = Color.White)
+                                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, tint = cs.onSurface)
                                 }
                             }
                         }

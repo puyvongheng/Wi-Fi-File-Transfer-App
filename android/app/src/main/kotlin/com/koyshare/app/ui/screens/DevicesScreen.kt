@@ -29,13 +29,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.NetworkPing
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Public
@@ -43,18 +50,30 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Tablet
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -92,7 +111,7 @@ import com.koyshare.database.TransferEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun DevicesScreen(
     devices: List<DeviceEntity>,
@@ -441,60 +460,82 @@ fun DevicesScreen(
         }
     }
 
-    // Long-press Device Actions Dialog
+    // Material 3 Modal Bottom Sheet for Long-press Device Actions
     actionDevice?.let { dev ->
         val trusted = dev.trustStatus == "trusted"
         val blocked = dev.trustStatus == "blocked"
-        AlertDialog(
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
             onDismissRequest = { actionDevice = null },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
-            textContentColor = Color.White,
-            title = { Text(dev.deviceName, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ActionDialogRow("View Profile / Info") {
-                        profileDeviceId = dev.id
-                        actionDevice = null
-                    }
-                    ActionDialogRow("Ping Device (Test Latency)") {
-                        actionDevice = null
-                        android.widget.Toast.makeText(context, "${strings.pinging} ${dev.deviceName}", android.widget.Toast.LENGTH_SHORT).show()
-                        onPingDevice(dev) { _, msg ->
-                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    }
-                    ActionDialogRow("Select Multiple") {
-                        selectMode = true
-                        if (dev.id !in selectedIds) selectedIds.add(dev.id)
-                        actionDevice = null
-                    }
-                    ActionDialogRow("Edit Name") {
-                        renameInput = dev.deviceName
-                        renameTarget = dev
-                        actionDevice = null
-                    }
-                    ActionDialogRow(if (trusted) "Untrust Device" else "Trust Device") {
-                        onSetTrust(dev.id, if (trusted) TrustStatus.UNKNOWN else TrustStatus.TRUSTED)
-                        actionDevice = null
-                    }
-                    ActionDialogRow(if (blocked) "Unblock Device" else "Block Device") {
-                        onSetTrust(dev.id, if (blocked) TrustStatus.UNKNOWN else TrustStatus.BLOCKED)
-                        actionDevice = null
-                    }
-                    ActionDialogRow("Clear Chat History") {
-                        onClearChat(dev.id)
-                        actionDevice = null
-                    }
-                    ActionDialogRow("Delete Device", color = KoyDanger) {
-                        onDeleteDevices(listOf(dev.id))
-                        actionDevice = null
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    Text(dev.deviceName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${if (dev.connectionStatus == "online") "Online" else "Offline"} • ${dev.operatingSystem.replaceFirstChar { it.uppercase() }} ${dev.osVersion}".trim(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (dev.connectionStatus == "online") KoyOnline else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SheetActionItem(Icons.Default.Person, "View Profile / Info", MaterialTheme.colorScheme.primary) {
+                    profileDeviceId = dev.id
+                    actionDevice = null
+                }
+                SheetActionItem(Icons.Default.NetworkPing, "Ping Device (Test Latency)", KoyOnline) {
+                    actionDevice = null
+                    android.widget.Toast.makeText(context, "${strings.pinging} ${dev.deviceName}", android.widget.Toast.LENGTH_SHORT).show()
+                    onPingDevice(dev) { _, msg ->
+                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { actionDevice = null }) { Text("Close") } },
-        )
+                SheetActionItem(Icons.Default.SelectAll, "Select Multiple", MaterialTheme.colorScheme.secondary) {
+                    selectMode = true
+                    if (dev.id !in selectedIds) selectedIds.add(dev.id)
+                    actionDevice = null
+                }
+                SheetActionItem(Icons.Default.Edit, "Edit Name", MaterialTheme.colorScheme.onSurfaceVariant) {
+                    renameInput = dev.deviceName
+                    renameTarget = dev
+                    actionDevice = null
+                }
+                SheetActionItem(
+                    Icons.Default.VerifiedUser,
+                    if (trusted) "Untrust Device" else "Trust Device",
+                    if (trusted) KoyOnline else MaterialTheme.colorScheme.primary,
+                ) {
+                    onSetTrust(dev.id, if (trusted) TrustStatus.UNKNOWN else TrustStatus.TRUSTED)
+                    actionDevice = null
+                }
+                SheetActionItem(
+                    Icons.Default.Block,
+                    if (blocked) "Unblock Device" else "Block Device",
+                    MaterialTheme.colorScheme.error,
+                ) {
+                    onSetTrust(dev.id, if (blocked) TrustStatus.UNKNOWN else TrustStatus.BLOCKED)
+                    actionDevice = null
+                }
+                SheetActionItem(Icons.Default.DeleteSweep, "Clear Chat History", MaterialTheme.colorScheme.onSurfaceVariant) {
+                    onClearChat(dev.id)
+                    actionDevice = null
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 4.dp))
+                SheetActionItem(Icons.Default.Delete, "Delete Device", MaterialTheme.colorScheme.error) {
+                    onDeleteDevices(listOf(dev.id))
+                    actionDevice = null
+                }
+            }
+        }
     }
 
     profileDeviceId?.let { pid ->
@@ -535,88 +576,122 @@ fun DevicesScreen(
 
     if (showConnectOnlineDialog) {
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-        AlertDialog(
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
             onDismissRequest = { showConnectOnlineDialog = false },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
-            textContentColor = Color.White,
-            title = { Text("Add Contact by IP", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Enter the other device's Wi-Fi / LAN IP (e.g. 192.168.1.50) or Virtual VPN IP to add it directly to your contacts.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFA8B5C4),
-                    )
-                    if (reachableAddresses.isNotEmpty()) {
-                        reachableAddresses.take(3).forEach { (lbl, ep) ->
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("This phone ($lbl)", style = MaterialTheme.typography.labelSmall, color = Color(0xFFA8B5C4))
-                                    Text(ep, fontWeight = FontWeight.SemiBold)
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Default.PersonAdd, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Column {
+                        Text(strings.addContactByIp, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Wi-Fi / LAN IP or Virtual VPN IP",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (reachableAddresses.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("THIS PHONE'S IP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            reachableAddresses.take(3).forEach { (lbl, ep) ->
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(lbl, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(ep, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    IconButton(onClick = {
+                                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(ep))
+                                        android.widget.Toast.makeText(context, "Copied $ep", android.widget.Toast.LENGTH_SHORT).show()
+                                    }) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = strings.copy, tint = MaterialTheme.colorScheme.primary)
+                                    }
                                 }
-                                TextButton(onClick = {
-                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(ep))
-                                    android.widget.Toast.makeText(context, "Copied $ep", android.widget.Toast.LENGTH_SHORT).show()
-                                }) { Text("Copy") }
                             }
                         }
                     }
-                    OutlinedTextField(
-                        value = onlineHostInput,
-                        onValueChange = { onlineHostInput = it },
-                        label = { Text("Device IP Address") },
-                        placeholder = { Text("e.g. 192.168.1.50 or 10.x.x.x") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = onlinePortInput,
-                        onValueChange = { onlinePortInput = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Port (default 47890)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
-            },
-            confirmButton = {
-                Button(
-                    enabled = onlineHostInput.isNotBlank(),
-                    onClick = {
-                        val raw = onlineHostInput.trim()
-                        val port = if (raw.contains(":") && raw.count { it == ':' } == 1) {
-                            raw.substringAfterLast(":").toIntOrNull() ?: 47890
-                        } else {
-                            onlinePortInput.toIntOrNull() ?: 47890
-                        }
-                        val host = if (raw.contains(":") && raw.count { it == ':' } == 1) {
-                            raw.substringBeforeLast(":").trim()
-                        } else raw
-                        showConnectOnlineDialog = false
-                        onConnectRemotePeer(host, port.coerceIn(1, 65535)) { ok, msg ->
-                            val toastMsg = if (ok) msg else "$msg — make sure both devices are on the same Wi-Fi"
-                            android.widget.Toast.makeText(context, toastMsg, android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    },
-                ) { Text("Connect & Add") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showConnectOnlineDialog = false }) { Text("Cancel") }
-            },
-        )
+                OutlinedTextField(
+                    value = onlineHostInput,
+                    onValueChange = { onlineHostInput = it },
+                    label = { Text("Device IP Address") },
+                    placeholder = { Text("e.g. 192.168.1.50 or 10.x.x.x") },
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = onlinePortInput,
+                    onValueChange = { onlinePortInput = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Port (default 47890)") },
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = { showConnectOnlineDialog = false },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(0.45f).height(48.dp),
+                    ) { Text(strings.cancel) }
+                    Button(
+                        enabled = onlineHostInput.isNotBlank(),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        onClick = {
+                            val raw = onlineHostInput.trim()
+                            val port = if (raw.contains(":") && raw.count { it == ':' } == 1) {
+                                raw.substringAfterLast(":").toIntOrNull() ?: 47890
+                            } else {
+                                onlinePortInput.toIntOrNull() ?: 47890
+                            }
+                            val host = if (raw.contains(":") && raw.count { it == ':' } == 1) {
+                                raw.substringBeforeLast(":").trim()
+                            } else raw
+                            showConnectOnlineDialog = false
+                            onConnectRemotePeer(host, port.coerceIn(1, 65535)) { ok, msg ->
+                                val toastMsg = if (ok) msg else "$msg — make sure both devices are on the same Wi-Fi"
+                                android.widget.Toast.makeText(context, toastMsg, android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        },
+                    ) { Text(strings.connectAndAdd) }
+                }
+            }
+        }
     }
 
-    // Rename Device Dialog
+    // Rename Device Dialog (Material 3 adaptive)
     renameTarget?.let { dev ->
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
             title = { Text("Edit Device Name", fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = renameInput,
                     onValueChange = { renameInput = it },
+                    shape = RoundedCornerShape(16.dp),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -628,55 +703,80 @@ fun DevicesScreen(
                         onRenameDevice(dev.id, renameInput.trim())
                         renameTarget = null
                     },
-                ) { Text("Save") }
+                ) { Text(strings.save) }
             },
-            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { renameTarget = null }) { Text(strings.cancel) } },
         )
     }
 
-    // Long-press Group Actions Dialog
+    // Material 3 Modal Bottom Sheet for Long-press Group Actions
     actionGroup?.let { grp ->
-        AlertDialog(
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
             onDismissRequest = { actionGroup = null },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
-            textContentColor = Color.White,
-            title = { Text(grp.name, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    ActionDialogRow("Open Group") {
-                        onGroupClick(grp)
-                        actionGroup = null
-                    }
-                    ActionDialogRow("Edit Group") {
-                        onEditGroup(grp)
-                        actionGroup = null
-                    }
-                    ActionDialogRow("Delete Group", color = KoyDanger) {
-                        onDeleteGroup(grp.id)
-                        actionGroup = null
-                    }
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 14.dp),
+            ) {
+                Text(
+                    grp.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SheetActionItem(Icons.Default.Groups, "Open Group", MaterialTheme.colorScheme.primary) {
+                    onGroupClick(grp)
+                    actionGroup = null
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { actionGroup = null }) { Text("Close") } },
-        )
+                SheetActionItem(Icons.Default.Edit, "Edit Group", MaterialTheme.colorScheme.secondary) {
+                    onEditGroup(grp)
+                    actionGroup = null
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 4.dp))
+                SheetActionItem(Icons.Default.Delete, "Delete Group", MaterialTheme.colorScheme.error) {
+                    onDeleteGroup(grp.id)
+                    actionGroup = null
+                }
+            }
+        }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ActionDialogRow(label: String, color: Color = Color.White, onClick: () -> Unit) {
-    Text(
-        text = label,
-        color = color,
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .combinedClickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+private fun SheetActionItem(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = {
+            Box(
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            }
+        },
+        headlineContent = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (tint == MaterialTheme.colorScheme.error) tint else MaterialTheme.colorScheme.onSurface,
+            )
+        },
     )
 }
 

@@ -39,6 +39,7 @@ from windows.ui.media_preview import (
     VideoThumbnailExtractor,
     crop_center_pixmap,
     extract_apk_icon,
+    extract_audio_cover_art,
     format_media_duration,
     is_apk_path,
     is_gif_path,
@@ -618,7 +619,16 @@ class TransferBubbleWidget(QFrame):
             self._header_widget.setVisible(True)
 
         self._btn_play_circle.setVisible(self._is_audio and is_openable)
-        self._badge.setVisible(not (self._is_audio and is_openable))
+        audio_cover = QPixmap()
+        if self._is_audio and is_openable and transfer.local_root_path:
+            audio_cover = extract_audio_cover_art(transfer.local_root_path, size=42)
+        if not audio_cover.isNull():
+            self._badge.setPixmap(audio_cover)
+            self._badge.setText("")
+            self._badge.setStyleSheet("background: transparent; border-radius: 10px;")
+            self._badge.setVisible(True)
+        else:
+            self._badge.setVisible(not (self._is_audio and is_openable))
         if (not self._is_audio) and (not showing_mosaic) and transfer.local_root_path and is_apk_path(transfer.local_root_path):
             apk_pm = extract_apk_icon(transfer.local_root_path, size=40)
             if not apk_pm.isNull():

@@ -25,16 +25,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.ScreenShare
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.NetworkPing
 import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
@@ -43,6 +43,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,10 +73,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.koyshare.app.ui.theme.ChatBubbleOutEnd
 import com.koyshare.app.ui.theme.ChatBubbleOutStart
-import com.koyshare.app.ui.theme.ChatCardBorderDark
-import com.koyshare.app.ui.theme.ChatCardDark
-import com.koyshare.app.ui.theme.ChatMutedDark
-import com.koyshare.app.ui.theme.ChatTopPillDark
 import com.koyshare.app.ui.theme.KoyBlue
 import com.koyshare.app.ui.theme.KoyCallGreen
 import com.koyshare.app.ui.theme.KoyDanger
@@ -163,6 +160,7 @@ fun DeviceProfileDialog(
             .take(20)
     }
 
+    val cs = MaterialTheme.colorScheme
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -172,9 +170,9 @@ fun DeviceProfileDialog(
                 .fillMaxWidth(0.94f)
                 .heightIn(max = 680.dp),
             shape = RoundedCornerShape(22.dp),
-            color = ChatTopPillDark,
-            contentColor = Color.White,
-            border = BorderStroke(1.dp, ChatCardBorderDark),
+            color = cs.surfaceContainerLow,
+            contentColor = cs.onSurface,
+            border = BorderStroke(1.dp, cs.outlineVariant),
         ) {
             Column(
                 modifier = Modifier
@@ -192,11 +190,11 @@ fun DeviceProfileDialog(
                         text = "Device Profile",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = cs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = ChatMutedDark)
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = cs.onSurfaceVariant)
                     }
                 }
 
@@ -259,7 +257,7 @@ fun DeviceProfileDialog(
                                     modifier = Modifier
                                         .size(86.dp)
                                         .clip(CircleShape)
-                                        .border(3.dp, if (online) KoyOnline else ChatTopPillDark, CircleShape)
+                                        .border(3.dp, if (online) KoyOnline else cs.surfaceContainerLow, CircleShape)
                                         .clickable { showAvatarZoom = true },
                                 )
                             } else {
@@ -268,7 +266,7 @@ fun DeviceProfileDialog(
                                         .size(86.dp)
                                         .clip(CircleShape)
                                         .background(Brush.linearGradient(listOf(ChatBubbleOutStart, ChatBubbleOutEnd)))
-                                        .border(3.dp, if (online) KoyOnline else ChatTopPillDark, CircleShape),
+                                        .border(3.dp, if (online) KoyOnline else cs.surfaceContainerLow, CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -289,10 +287,10 @@ fun DeviceProfileDialog(
                                     .padding(4.dp)
                                     .size(18.dp)
                                     .clip(CircleShape)
-                                    .background(ChatTopPillDark)
+                                    .background(cs.surfaceContainerLow)
                                     .padding(2.dp)
                                     .clip(CircleShape)
-                                    .background(if (online) KoyOnline else ChatMutedDark),
+                                    .background(if (online) KoyOnline else cs.onSurfaceVariant),
                             )
                         }
                     }
@@ -306,7 +304,7 @@ fun DeviceProfileDialog(
                             text = device.deviceName,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = cs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -321,7 +319,7 @@ fun DeviceProfileDialog(
                                 Icon(
                                     Icons.Default.Edit,
                                     contentDescription = "Rename device",
-                                    tint = ChatMutedDark,
+                                    tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -333,14 +331,14 @@ fun DeviceProfileDialog(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
-                            color = KoyBlue.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, KoyBlue.copy(alpha = 0.35f)),
+                            color = cs.primary.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
                         ) {
                             Text(
                                 text = "✨ $peerBio",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Color.White,
+                                color = cs.onSurface,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             )
                         }
@@ -354,12 +352,12 @@ fun DeviceProfileDialog(
                         Text(
                             text = lastSeenLabel,
                             fontSize = 12.sp,
-                            color = if (online) KoyOnline else ChatMutedDark,
+                            color = if (online) KoyOnline else cs.onSurfaceVariant,
                         )
                         val (pillLabel, pillColor) = when {
                             isTrusted -> "Trusted" to KoyOnline
                             isBlocked -> "Blocked" to KoyDanger
-                            else -> "Unverified" to ChatMutedDark
+                            else -> "Unverified" to cs.onSurfaceVariant
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -384,7 +382,7 @@ fun DeviceProfileDialog(
                         ProfileActionTile(
                             label = "Call",
                             icon = Icons.Default.Call,
-                            accent = if (online) KoyBlue else ChatMutedDark,
+                            accent = if (online) cs.primary else cs.onSurfaceVariant,
                             enabled = online,
                             modifier = Modifier.weight(1f),
                             onClick = {
@@ -395,7 +393,7 @@ fun DeviceProfileDialog(
                         ProfileActionTile(
                             label = "Video",
                             icon = Icons.Default.Videocam,
-                            accent = if (online) KoyCallGreen else ChatMutedDark,
+                            accent = if (online) KoyCallGreen else cs.onSurfaceVariant,
                             enabled = online,
                             modifier = Modifier.weight(1f),
                             onClick = {
@@ -405,8 +403,8 @@ fun DeviceProfileDialog(
                         )
                         ProfileActionTile(
                             label = "Screen",
-                            icon = Icons.Default.ScreenShare,
-                            accent = if (online) KoyBlue else ChatMutedDark,
+                            icon = Icons.AutoMirrored.Filled.ScreenShare,
+                            accent = if (online) cs.primary else cs.onSurfaceVariant,
                             enabled = online,
                             modifier = Modifier.weight(1f),
                             onClick = {
@@ -417,7 +415,7 @@ fun DeviceProfileDialog(
                         ProfileActionTile(
                             label = if (isTrusted) "Untrust" else "Trust",
                             icon = Icons.Default.VerifiedUser,
-                            accent = if (isTrusted) KoyOnline else Color.White,
+                            accent = if (isTrusted) KoyOnline else cs.onSurface,
                             enabled = true,
                             modifier = Modifier.weight(1f),
                             onClick = onTrustToggle,
@@ -449,8 +447,8 @@ fun DeviceProfileDialog(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        color = ChatCardDark,
-                        border = BorderStroke(1.dp, ChatCardBorderDark),
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -460,7 +458,7 @@ fun DeviceProfileDialog(
                                 text = "DEVICE DETAILS",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = ChatMutedDark,
+                                color = cs.onSurfaceVariant,
                             )
                             ProfileInfoRow(
                                 label = "Operating System",
@@ -511,8 +509,8 @@ fun DeviceProfileDialog(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        color = ChatCardDark,
-                        border = BorderStroke(1.dp, ChatCardBorderDark),
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -522,7 +520,7 @@ fun DeviceProfileDialog(
                                 text = "STORAGE",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = ChatMutedDark,
+                                color = cs.onSurfaceVariant,
                             )
                             if (device.storageTotalBytes > 0L) {
                                 val used = (device.storageTotalBytes - device.storageFreeBytes).coerceAtLeast(0L)
@@ -533,19 +531,19 @@ fun DeviceProfileDialog(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(3.dp)),
-                                    color = KoyBlue,
-                                    trackColor = ChatTopPillDark,
+                                    color = cs.primary,
+                                    trackColor = cs.surfaceContainerHighest,
                                 )
                                 Text(
                                     text = "${FormatUtils.formatBytes(device.storageFreeBytes)} free of ${FormatUtils.formatBytes(device.storageTotalBytes)}",
                                     fontSize = 12.sp,
-                                    color = ChatMutedDark,
+                                    color = cs.onSurfaceVariant,
                                 )
                             } else {
                                 Text(
                                     text = "Storage information unavailable",
                                     fontSize = 12.sp,
-                                    color = ChatMutedDark,
+                                    color = cs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -555,8 +553,8 @@ fun DeviceProfileDialog(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        color = ChatCardDark,
-                        border = BorderStroke(1.dp, ChatCardBorderDark),
+                        color = cs.surfaceContainer,
+                        border = BorderStroke(1.dp, cs.outlineVariant),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -566,13 +564,13 @@ fun DeviceProfileDialog(
                                 text = "SHARED FILES (${sharedFiles.size})",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = ChatMutedDark,
+                                color = cs.onSurfaceVariant,
                             )
                             if (sharedFiles.isEmpty()) {
                                 Text(
                                     text = "No files shared with this device yet.",
                                     fontSize = 12.sp,
-                                    color = ChatMutedDark,
+                                    color = cs.onSurfaceVariant,
                                 )
                             } else {
                                 sharedFiles.forEach { tr ->
@@ -587,9 +585,9 @@ fun DeviceProfileDialog(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
-                                            imageVector = if (tr.isFolder) Icons.Default.Folder else Icons.Default.InsertDriveFile,
+                                            imageVector = if (tr.isFolder) Icons.Default.Folder else Icons.AutoMirrored.Filled.InsertDriveFile,
                                             contentDescription = null,
-                                            tint = if (canOpen) KoyBlue else ChatMutedDark,
+                                            tint = if (canOpen) cs.primary else cs.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(Modifier.width(8.dp))
@@ -597,14 +595,14 @@ fun DeviceProfileDialog(
                                             Text(
                                                 text = "${if (tr.direction == "outgoing") "↑" else "↓"} ${tr.fileName}",
                                                 fontSize = 13.sp,
-                                                color = Color.White,
+                                                color = cs.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
                                                 text = "${FormatUtils.formatBytes(tr.fileSize)} • ${tr.status.replaceFirstChar { it.uppercase() }}",
                                                 fontSize = 11.sp,
-                                                color = ChatMutedDark,
+                                                color = cs.onSurfaceVariant,
                                             )
                                         }
                                     }
@@ -624,8 +622,8 @@ fun DeviceProfileDialog(
                     Button(
                         onClick = onBlockToggle,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isBlocked) ChatCardDark else KoyDanger.copy(alpha = 0.2f),
-                            contentColor = if (isBlocked) Color.White else KoyDanger,
+                            containerColor = if (isBlocked) cs.surfaceContainer else KoyDanger.copy(alpha = 0.2f),
+                            contentColor = if (isBlocked) cs.onSurface else KoyDanger,
                         ),
                         modifier = Modifier.weight(1f),
                     ) {
@@ -635,7 +633,7 @@ fun DeviceProfileDialog(
                         onClick = onDismiss,
                         modifier = Modifier.weight(0.6f),
                     ) {
-                        Text("Close", color = Color.White)
+                        Text("Close", color = cs.onSurface)
                     }
                 }
             }
@@ -669,8 +667,8 @@ fun DeviceProfileDialog(
     if (showRenameDialog && onRename != null) {
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
+            containerColor = cs.surfaceContainerLow,
+            titleContentColor = cs.onSurface,
             title = { Text("Edit Device Name", fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
@@ -705,13 +703,14 @@ private fun ProfileActionTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = ChatCardDark,
-        border = BorderStroke(1.dp, ChatCardBorderDark),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
@@ -719,7 +718,7 @@ private fun ProfileActionTile(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(20.dp))
-            Text(label, fontSize = 11.sp, color = if (enabled) Color.White else ChatMutedDark, maxLines = 1)
+            Text(label, fontSize = 11.sp, color = if (enabled) cs.onSurface else cs.onSurfaceVariant, maxLines = 1)
         }
     }
 }
@@ -731,6 +730,7 @@ private fun ProfileInfoRow(
     copyable: Boolean = false,
     onCopy: () -> Unit = {},
 ) {
+    val cs = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -740,11 +740,11 @@ private fun ProfileInfoRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, fontSize = 11.sp, color = ChatMutedDark)
+            Text(label, fontSize = 11.sp, color = cs.onSurfaceVariant)
             Text(
                 value,
                 fontSize = 13.sp,
-                color = Color.White,
+                color = cs.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -753,7 +753,7 @@ private fun ProfileInfoRow(
             Icon(
                 Icons.Default.ContentCopy,
                 contentDescription = "Copy $label",
-                tint = ChatMutedDark,
+                tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
         }

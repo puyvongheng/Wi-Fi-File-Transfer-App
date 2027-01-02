@@ -82,6 +82,7 @@ class KoyShareController(QObject):
     theme_changed = Signal(str)
     settings_saved = Signal(object)
     profile_changed = Signal()
+    ping_result = Signal(str, bool, str)  # device_id, ok, message
 
     def __init__(self, config: AppConfig, start_network: bool = True) -> None:
         super().__init__()
@@ -125,6 +126,7 @@ class KoyShareController(QObject):
         self.bridge.call_ended.connect(self.call_ended.emit)
         self.bridge.remote_peer_connected.connect(self._on_remote_peer_connected)
         self.bridge.remote_peer_failed.connect(self._on_remote_peer_failed)
+        self.bridge.ping_result.connect(self.ping_result.emit)
         self.bridge.runtime_error.connect(
             lambda msg: self.notifications.push("Network Error", msg, level="error", category="error")
         )
@@ -244,6 +246,16 @@ class KoyShareController(QObject):
         online = self.list_online_devices()
         if online:
             self.runtime.sync_profile(online)
+
+    def ping_device(self, device_id: str) -> None:
+        dev = self.get_device(device_id)
+        if dev is None:
+            self.ping_result.emit(device_id, False, "Device not found")
+            return
+        if self.runtime._loop is None or self.runtime.transfers is None:
+            self.ping_result.emit(device_id, False, "Network runtime not started")
+            return
+        self.runtime.ping_peer(dev)
 
     def list_online_devices(self) -> list[Device]:
         return [d for d in self.repo.list_devices() if d.connection_status == "online"]

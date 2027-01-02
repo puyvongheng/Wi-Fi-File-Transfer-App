@@ -151,6 +151,23 @@ def test_windows_ui_headless_smoke(tmp_path: Path) -> None:
         assert "Pixel 9 Pro" in profile_dlg.windowTitle()
         profile_dlg.close()
 
+        # Exercise DeviceInfoPanel cover/bio/ping + SettingsView cover preview
+        cover_img_path = tmp_path / "cover.png"
+        from PySide6.QtGui import QColor, QImage
+
+        cov_img = QImage(320, 120, QImage.Format.Format_ARGB32)
+        cov_img.fill(QColor(37, 99, 235))
+        assert cov_img.save(str(cover_img_path), "PNG")
+        window.settings_view.set_cover_path(cover_img_path)
+        assert window.settings_view._cover_preview.pixmap() is not None
+        assert not window.settings_view._cover_preview.pixmap().isNull()
+        window.info_panel.show_device(dev, [tr], cover_path=cover_img_path, bio="Designer • Wi-Fi 6")
+        assert window.info_panel._bio_lbl.isHidden() is False
+        assert "Designer" in window.info_panel._bio_lbl.text()
+        assert window.info_panel._cover_banner.isHidden() is False
+        window.info_panel.set_ping_result(dev.id, True, "Pong • 1.2 ms (direct)")
+        assert "1.2 ms" in window.info_panel._ping_status_lbl.text()
+
         # Exercise all pages & theme toggle
         window._on_nav_selected("history")
         window._on_nav_selected("notifications")
@@ -207,7 +224,7 @@ def test_windows_drag_and_drop_file_and_folder(tmp_path: Path) -> None:
             pos = QPointF(20.0, 20.0)
 
             enter_ev = QDragEnterEvent(
-                pos.toPoint(),
+                pos,
                 Qt.DropAction.CopyAction,
                 md,
                 Qt.MouseButton.LeftButton,
@@ -219,7 +236,7 @@ def test_windows_drag_and_drop_file_and_folder(tmp_path: Path) -> None:
             assert "Drop files & folders here" in overlay._title
 
             move_ev = QDragMoveEvent(
-                pos.toPoint(),
+                pos,
                 Qt.DropAction.CopyAction,
                 md,
                 Qt.MouseButton.LeftButton,
@@ -244,7 +261,7 @@ def test_windows_drag_and_drop_file_and_folder(tmp_path: Path) -> None:
         folder_md.setUrls([QUrl.fromLocalFile(str(sample_dir))])
         f_pos = QPointF(20.0, 20.0)
         f_enter = QDragEnterEvent(
-            f_pos.toPoint(),
+            f_pos,
             Qt.DropAction.CopyAction,
             folder_md,
             Qt.MouseButton.LeftButton,
@@ -375,6 +392,7 @@ def test_windows_media_album_mosaic_and_video_lightbox(tmp_path: Path) -> None:
         ev = QMouseEvent(
             QMouseEvent.Type.MouseButtonRelease,
             QPointF(10.0, 10.0),
+            QPointF(10.0, 10.0),
             Qt.MouseButton.LeftButton,
             Qt.MouseButton.LeftButton,
             Qt.KeyboardModifier.NoModifier,
@@ -421,6 +439,21 @@ def test_windows_media_album_mosaic_and_video_lightbox(tmp_path: Path) -> None:
         apk_pm = extract_apk_icon(apk_path, size=40)
         assert not apk_pm.isNull()
         assert apk_pm.width() == 40 and apk_pm.height() == 40
+
+        # Verify pure-Python ID3v2.3 APIC MP3 album cover art extraction
+        from windows.ui.media_preview import extract_audio_cover_art
+
+        png_bytes = img_paths[0].read_bytes()
+        apic_payload = b"\x00image/png\x00\x03cover\x00" + png_bytes
+        frame_hdr = b"APIC" + len(apic_payload).to_bytes(4, "big") + b"\x00\x00"
+        tag_body = frame_hdr + apic_payload
+        n = len(tag_body)
+        syncsafe = bytes([(n >> 21) & 0x7F, (n >> 14) & 0x7F, (n >> 7) & 0x7F, n & 0x7F])
+        mp3_path = tmp_path / "song_with_cover.mp3"
+        mp3_path.write_bytes(b"ID3\x03\x00\x00" + syncsafe + tag_body + b"\xff\xfb\x90\x00" * 4)
+        cov_pm = extract_audio_cover_art(mp3_path, size=42)
+        assert not cov_pm.isNull()
+        assert cov_pm.width() == 42 and cov_pm.height() == 42
     finally:
         bubble.close()
         _ = app

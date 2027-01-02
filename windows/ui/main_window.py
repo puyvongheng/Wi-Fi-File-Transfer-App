@@ -135,7 +135,9 @@ class MainWindow(QMainWindow):
             controller.config,
             controller.identity.fingerprint,
             avatar_path=controller.avatars.get_self_avatar_path(),
+            cover_path=controller.avatars.get_self_cover_path(),
         )
+        self._active_profile_dialog: DeviceProfileDialog | None = None
 
         self.stack.addWidget(self.conversation_view)  # 0
         self.stack.addWidget(self.history_view)  # 1
@@ -273,11 +275,13 @@ class MainWindow(QMainWindow):
         self.info_panel.open_transfer_clicked.connect(self._open_transfer_file)
         self.info_panel.avatar_clicked.connect(self._on_info_avatar_clicked)
         self.info_panel.call_requested.connect(self._on_start_call)
+        self.info_panel.ping_requested.connect(self.controller.ping_device)
 
         # Settings
         self.settings_view.save_requested.connect(self.controller.update_config)
         self.settings_view.clear_history_requested.connect(self._on_clear_history)
         self.settings_view.avatar_changed.connect(self._on_self_avatar_changed)
+        self.settings_view.cover_changed.connect(self._on_self_cover_changed)
         self.settings_view.connect_remote_requested.connect(self.controller.connect_remote_peer)
         self.settings_view.remove_remote_requested.connect(self.controller.remove_remote_peer)
 
@@ -306,6 +310,7 @@ class MainWindow(QMainWindow):
         self.controller.theme_changed.connect(self._apply_theme)
         self.controller.settings_saved.connect(lambda cfg: self.sidebar.set_local_name(cfg.device_name))
         self.controller.profile_changed.connect(self._on_profile_changed)
+        self.controller.ping_result.connect(self._on_ping_result)
         self.controller.runtime.bridge.scan_status_changed.connect(self._on_scan_status_changed)
 
     def _on_scan_status_changed(self, scanning: bool, status_text: str) -> None:
@@ -361,7 +366,13 @@ class MainWindow(QMainWindow):
                 msgs = self.controller.list_messages(device_id)
                 trs = self.controller.list_transfers(device_id=device_id)
                 self.conversation_view.render_history(msgs, {t.transfer_id: t for t in trs})
-                self.info_panel.show_device(dev, trs, avatar_path=av)
+                self.info_panel.show_device(
+                    dev,
+                    trs,
+                    avatar_path=av,
+                    cover_path=self.controller.avatars.get_peer_cover_path(dev.id),
+                    bio=self.controller.avatars.get_peer_bio(dev.id),
+                )
             self._refresh_sidebar_summaries()
 
     def _on_self_avatar_changed(self, image_path: str) -> None:
@@ -370,9 +381,22 @@ class MainWindow(QMainWindow):
         else:
             self.controller.clear_self_avatar()
 
+    def _on_self_cover_changed(self, image_path: str) -> None:
+        if image_path:
+            self.controller.update_self_cover(image_path)
+        else:
+            self.controller.clear_self_cover()
+
     def _on_profile_changed(self) -> None:
         self.settings_view.set_avatar_path(self.controller.avatars.get_self_avatar_path())
+        self.settings_view.set_cover_path(self.controller.avatars.get_self_cover_path())
         self.sidebar.refresh_avatars()
+
+    def _on_ping_result(self, device_id: str, ok: bool, message: str) -> None:
+        self.info_panel.set_ping_result(device_id, ok, message)
+        dlg = self._active_profile_dialog
+        if dlg is not None and dlg._device.id == device_id:
+            dlg.set_ping_result(ok, message)
 
     def _refresh_sidebar_summaries(self) -> None:
         self.sidebar.set_chat_summaries(
@@ -420,7 +444,13 @@ class MainWindow(QMainWindow):
         if self.conversation_view.current_device_id() == dev.id:
             av = self.controller.avatars.get_peer_avatar_path(dev.id)
             self.conversation_view.set_device(dev, avatar_path=av)
-            self.info_panel.show_device(dev, self.controller.list_transfers(device_id=dev.id), avatar_path=av)
+            self.info_panel.show_device(
+                dev,
+                self.controller.list_transfers(device_id=dev.id),
+                avatar_path=av,
+                cover_path=self.controller.avatars.get_peer_cover_path(dev.id),
+                bio=self.controller.avatars.get_peer_bio(dev.id),
+            )
 
     def _on_message_received(self, msg: Message) -> None:
         if self.conversation_view.current_device_id() == msg.device_id and msg.message_type == "text":
@@ -476,6 +506,8 @@ class MainWindow(QMainWindow):
                         dev,
                         self.controller.list_transfers(device_id=cur),
                         avatar_path=self.controller.avatars.get_peer_avatar_path(dev.id),
+                        cover_path=self.controller.avatars.get_peer_cover_path(dev.id),
+                        bio=self.controller.avatars.get_peer_bio(dev.id),
                     )
         elif tr.direction == "incoming" and tr.status == "completed":
             self.controller.increment_unread(tr.source_device)
@@ -821,12 +853,19 @@ class MainWindow(QMainWindow):
         self.info_panel.setVisible(True)
         trs = self.controller.list_transfers(device_id=device_id)
         av = self.controller.avatars.get_peer_avatar_path(dev.id)
-        self.info_panel.show_device(dev, trs, avatar_path=av)
-        dlg = DeviceProfileDialog(dev, trs, avatar_path=av, parent=self)
+        cov = self.controller.avatars.get_peer_cover_path(dev.id)
+        bio = self.controller.avatars.get_peer_bio(dev.id)
+        self.info_panel.show_device(dev, trs, avatar_path=av, cover_path=cov, bio=bio)
+        dlg = DeviceProfileDialog(dev, trs, avatar_path=av, cover_path=cov, bio=bio, parent=self)
         dlg.call_requested.connect(self._on_start_call)
         dlg.trust_changed.connect(self.controller.set_trust)
         dlg.open_transfer_clicked.connect(self._open_transfer_file)
-        dlg.exec()
+        dlg.ping_requested.connect(self.controller.ping_device)
+        self._active_profile_dialog = dlg
+        try:
+            dlg.exec()
+        finally:
+            self._active_profile_dialog = None
 
     def _on_info_avatar_clicked(self, device_id: str) -> None:
         av = self.controller.avatars.get_peer_avatar_path(device_id)

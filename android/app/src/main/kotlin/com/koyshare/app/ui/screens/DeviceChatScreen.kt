@@ -40,13 +40,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
@@ -68,6 +69,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -111,14 +113,7 @@ import com.koyshare.app.ui.components.InlineVoiceNoteCard
 import com.koyshare.app.ui.components.MediaGalleryItem
 import com.koyshare.app.ui.components.TransferFolderBrowserDialog
 import com.koyshare.app.ui.components.formatTransferStatsLine
-import com.koyshare.app.ui.theme.ChatBgDark
 import com.koyshare.app.ui.theme.ChatBubbleOutStart
-import com.koyshare.app.ui.theme.ChatCardBorderDark
-import com.koyshare.app.ui.theme.ChatCardDark
-import com.koyshare.app.ui.theme.ChatComposerPillDark
-import com.koyshare.app.ui.theme.ChatIconBoxDark
-import com.koyshare.app.ui.theme.ChatMutedDark
-import com.koyshare.app.ui.theme.ChatTopPillDark
 import com.koyshare.app.ui.theme.KoyBlue
 import com.koyshare.app.ui.theme.KoyCallGreen
 import com.koyshare.app.ui.theme.KoyDanger
@@ -244,10 +239,11 @@ fun DeviceChatScreen(
         callPermLauncher.launch(perms)
     }
 
+    val cs = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = ChatBgDark,
-        contentColor = Color.White,
+        color = cs.background,
+        contentColor = cs.onBackground,
     ) {
         Column(
             modifier = Modifier
@@ -257,7 +253,7 @@ fun DeviceChatScreen(
                 .imePadding(),
         ) {
             // Top bar matching Reference Image 1
-            Surface(color = ChatTopPillDark, shadowElevation = 2.dp) {
+            Surface(color = cs.surfaceContainerLow, shadowElevation = 2.dp) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -265,7 +261,7 @@ fun DeviceChatScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = cs.onSurface)
                     }
 
                     Row(
@@ -287,7 +283,7 @@ fun DeviceChatScreen(
                             Icon(
                                 imageVector = if (device.deviceType in listOf("phone", "tablet")) Icons.Default.PhoneAndroid else Icons.Default.Computer,
                                 contentDescription = null,
-                                tint = ChatMutedDark,
+                                tint = cs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -296,7 +292,7 @@ fun DeviceChatScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = device.deviceName,
-                                color = Color.White,
+                                color = cs.onSurface,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 maxLines = 1,
@@ -307,12 +303,12 @@ fun DeviceChatScreen(
                                     modifier = Modifier
                                         .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(if (online) KoyOnline else ChatMutedDark),
+                                        .background(if (online) KoyOnline else cs.onSurfaceVariant),
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     text = if (isPeerTyping) "typing..." else "${if (online) "Online" else "Offline"} • ${device.trustStatus.replaceFirstChar { it.uppercase() }}",
-                                    color = if (isPeerTyping) KoyBlue else if (online) KoyOnline else ChatMutedDark,
+                                    color = if (isPeerTyping) cs.primary else if (online) KoyOnline else cs.onSurfaceVariant,
                                     fontSize = 12.sp,
                                     fontWeight = if (isPeerTyping) FontWeight.SemiBold else FontWeight.Normal,
                                 )
@@ -324,28 +320,28 @@ fun DeviceChatScreen(
                         Icon(
                             imageVector = Icons.Default.Call,
                             contentDescription = "Voice Call",
-                            tint = if (online) KoyBlue else ChatMutedDark,
+                            tint = if (online) cs.primary else cs.onSurfaceVariant,
                         )
                     }
                     IconButton(onClick = { launchCall("video") }, enabled = online) {
                         Icon(
                             imageVector = Icons.Default.Videocam,
                             contentDescription = "Video Call",
-                            tint = if (online) KoyCallGreen else ChatMutedDark,
+                            tint = if (online) KoyCallGreen else cs.onSurfaceVariant,
                         )
                     }
 
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More", tint = Color.White)
+                            Icon(Icons.Default.MoreVert, contentDescription = "More", tint = cs.onSurface)
                         }
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
-                            containerColor = ChatCardDark,
+                            containerColor = cs.surfaceContainer,
                         ) {
                             DropdownMenuItem(
-                                text = { Text("View Profile / Info", color = Color.White) },
+                                text = { Text("View Profile / Info", color = cs.onSurface) },
                                 onClick = {
                                     menuExpanded = false
                                     showProfileDialog = true
@@ -353,7 +349,7 @@ fun DeviceChatScreen(
                             )
                             if (online) {
                                 DropdownMenuItem(
-                                    text = { Text("Share Screen", color = Color.White) },
+                                    text = { Text("Share Screen", color = cs.onSurface) },
                                     onClick = {
                                         menuExpanded = false
                                         launchCall("screen")
@@ -361,7 +357,7 @@ fun DeviceChatScreen(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text(if (isTrusted) "Untrust Device" else "Trust Device", color = Color.White) },
+                                text = { Text(if (isTrusted) "Untrust Device" else "Trust Device", color = cs.onSurface) },
                                 onClick = {
                                     menuExpanded = false
                                     viewModel.setTrust(device.id, if (isTrusted) TrustStatus.UNKNOWN else TrustStatus.TRUSTED)
@@ -539,7 +535,7 @@ fun DeviceChatScreen(
             }
 
             // Bottom composer bar matching Reference Image 1
-            Surface(color = ChatTopPillDark) {
+            Surface(color = cs.surfaceContainerLow) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -548,18 +544,18 @@ fun DeviceChatScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Default.AttachFile, contentDescription = "Attach File", tint = ChatMutedDark)
+                        Icon(Icons.Default.AttachFile, contentDescription = "Attach File", tint = cs.onSurfaceVariant)
                     }
                     IconButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = "Send Folder", tint = ChatMutedDark)
+                        Icon(Icons.Default.FolderOpen, contentDescription = "Send Folder", tint = cs.onSurfaceVariant)
                     }
 
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(24.dp))
-                            .background(ChatComposerPillDark)
-                            .border(1.dp, ChatCardBorderDark, RoundedCornerShape(24.dp))
+                            .background(cs.surfaceContainerHigh)
+                            .border(1.dp, cs.outlineVariant, RoundedCornerShape(24.dp))
                             .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -570,7 +566,7 @@ fun DeviceChatScreen(
                             if (text.isEmpty()) {
                                 Text(
                                     if (isRecordingVoice) "Recording voice..." else "Message...",
-                                    color = if (isRecordingVoice) KoyDanger else ChatMutedDark,
+                                    color = if (isRecordingVoice) KoyDanger else cs.onSurfaceVariant,
                                     fontSize = 14.sp,
                                 )
                             }
@@ -580,11 +576,33 @@ fun DeviceChatScreen(
                                     text = next
                                     viewModel.sendTyping(device, next.isNotBlank())
                                 },
-                                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-                                cursorBrush = SolidColor(KoyBlue),
+                                textStyle = TextStyle(color = cs.onSurface, fontSize = 14.sp),
+                                cursorBrush = SolidColor(cs.primary),
                                 maxLines = 4,
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                        }
+                        if (text.isEmpty() && !isRecordingVoice) {
+                            IconButton(
+                                onClick = {
+                                    val clipText = clipboard.getText()?.text?.trim().orEmpty()
+                                    if (clipText.isNotEmpty()) {
+                                        text = clipText
+                                        viewModel.sendTyping(device, true)
+                                        Toast.makeText(context, "Pasted from clipboard", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentPaste,
+                                    contentDescription = "Paste from clipboard",
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
                         }
                         IconButton(
                             onClick = {
@@ -596,7 +614,7 @@ fun DeviceChatScreen(
                             Icon(
                                 imageVector = if (isRecordingVoice) Icons.Default.Stop else Icons.Default.Mic,
                                 contentDescription = if (isRecordingVoice) "Stop & Send Voice" else "Voice Note",
-                                tint = if (isRecordingVoice) KoyDanger else ChatMutedDark,
+                                tint = if (isRecordingVoice) KoyDanger else cs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -646,14 +664,14 @@ fun DeviceChatScreen(
     actionMsg?.let { m ->
         AlertDialog(
             onDismissRequest = { actionMsg = null },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
+            containerColor = cs.surfaceContainerLow,
+            titleContentColor = cs.onSurface,
             title = { Text("Message", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
                         "Copy Text",
-                        color = Color.White,
+                        color = cs.onSurface,
                         modifier = Modifier.fillMaxWidth().clickable {
                             clipboard.setText(AnnotatedString(m.body))
                             actionMsg = null
@@ -661,7 +679,7 @@ fun DeviceChatScreen(
                     )
                     Text(
                         "Forward...",
-                        color = KoyBlue,
+                        color = cs.primary,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.fillMaxWidth().clickable {
                             forwardTextTarget = m.body
@@ -671,7 +689,7 @@ fun DeviceChatScreen(
                     if (m.direction == "outgoing") {
                         Text(
                             "Edit Message",
-                            color = Color.White,
+                            color = cs.onSurface,
                             modifier = Modifier.fillMaxWidth().clickable {
                                 editMsgInput = m.body
                                 editMsgTarget = m
@@ -706,8 +724,8 @@ fun DeviceChatScreen(
     editMsgTarget?.let { m ->
         AlertDialog(
             onDismissRequest = { editMsgTarget = null },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
+            containerColor = cs.surfaceContainerLow,
+            titleContentColor = cs.onSurface,
             title = { Text("Edit Message", fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
@@ -734,16 +752,16 @@ fun DeviceChatScreen(
         val canForward = tr.status == "completed" || tr.direction == "outgoing"
         AlertDialog(
             onDismissRequest = { deleteTransferTarget = null },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
-            textContentColor = Color.White,
+            containerColor = cs.surfaceContainerLow,
+            titleContentColor = cs.onSurface,
+            textContentColor = cs.onSurface,
             title = { Text(tr.fileName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column {
                     if (canForward) {
                         Text(
                             "Forward...",
-                            color = KoyBlue,
+                            color = cs.primary,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.fillMaxWidth().clickable {
                                 forwardTransferTarget = tr
@@ -858,6 +876,7 @@ private fun TelegramMediaAlbumBubble(
     onCancel: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     val count = mediaItems.size
     val gap = 2.dp
     Surface(
@@ -868,8 +887,8 @@ private fun TelegramMediaAlbumBubble(
                 onLongClick = onLongClick,
             ),
         shape = RoundedCornerShape(16.dp),
-        color = ChatCardDark,
-        border = BorderStroke(1.dp, ChatCardBorderDark),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(
@@ -948,7 +967,7 @@ private fun TelegramMediaAlbumBubble(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (count == 1) transfer.fileName else "$count media items",
-                        color = Color.White,
+                        color = cs.onSurface,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -956,7 +975,7 @@ private fun TelegramMediaAlbumBubble(
                     )
                     Text(
                         text = formatTransferStatsLine(transfer),
-                        color = ChatMutedDark,
+                        color = cs.onSurfaceVariant,
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -964,7 +983,7 @@ private fun TelegramMediaAlbumBubble(
                 }
                 if (hasExtraFiles) {
                     TextButton(onClick = onBrowseAll, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                        Text("Browse all", color = Color(0xFF7DD3FC), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Browse all", color = cs.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -973,20 +992,20 @@ private fun TelegramMediaAlbumBubble(
                 LinearProgressIndicator(
                     progress = { (transfer.progress / 100.0).toFloat().coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
-                    color = KoyBlue,
-                    trackColor = ChatIconBoxDark,
+                    color = cs.primary,
+                    trackColor = cs.surfaceContainerHighest,
                 )
                 Row(modifier = Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (transfer.status == "transferring") {
-                        TextButton(onClick = onPause, contentPadding = PaddingValues(0.dp)) { Text("Pause", color = Color.White, fontSize = 11.sp) }
+                        TextButton(onClick = onPause, contentPadding = PaddingValues(0.dp)) { Text("Pause", color = cs.onSurface, fontSize = 11.sp) }
                     } else if (transfer.status == "paused") {
-                        TextButton(onClick = onResume, contentPadding = PaddingValues(0.dp)) { Text("Resume", color = Color.White, fontSize = 11.sp) }
+                        TextButton(onClick = onResume, contentPadding = PaddingValues(0.dp)) { Text("Resume", color = cs.onSurface, fontSize = 11.sp) }
                     }
                     TextButton(onClick = onCancel, contentPadding = PaddingValues(0.dp)) { Text("Cancel", color = KoyFailedText, fontSize = 11.sp) }
                 }
             } else if (transfer.status in listOf("failed", "rejected", "cancelled") && isOutgoing) {
                 TextButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                    Text("Retry", color = Color(0xFF7DD3FC), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Retry", color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1009,9 +1028,10 @@ private fun MediaMosaicTile(
     }
     val isGif = MediaHelper.isGifFile(item.fileName)
 
+    val cs = MaterialTheme.colorScheme
     Box(
         modifier = modifier
-            .background(ChatIconBoxDark)
+            .background(cs.surfaceContainerHighest)
             .clickable { onClick() },
     ) {
         if (thumb != null) {
@@ -1088,6 +1108,7 @@ private fun SlateFileTransferCard(
         } else null
     }
 
+    val cs = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -1096,8 +1117,8 @@ private fun SlateFileTransferCard(
                 onLongClick = onLongClick,
             ),
         shape = RoundedCornerShape(16.dp),
-        color = ChatCardDark,
-        border = BorderStroke(1.dp, ChatCardBorderDark),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -1116,14 +1137,14 @@ private fun SlateFileTransferCard(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(ChatIconBoxDark),
+                        .background(cs.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
-                        transfer.isFolder -> Icon(Icons.Default.Folder, contentDescription = null, tint = ChatMutedDark, modifier = Modifier.size(28.dp))
-                        isImage -> Icon(Icons.Default.Image, contentDescription = null, tint = ChatMutedDark, modifier = Modifier.size(28.dp))
-                        ext == "APK" -> Text("APK", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-                        else -> Icon(Icons.Default.Description, contentDescription = null, tint = ChatMutedDark, modifier = Modifier.size(26.dp))
+                        transfer.isFolder -> Icon(Icons.Default.Folder, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                        isImage -> Icon(Icons.Default.Image, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                        ext == "APK" -> Text("APK", color = cs.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        else -> Icon(Icons.Default.Description, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(26.dp))
                     }
                 }
             }
@@ -1133,7 +1154,7 @@ private fun SlateFileTransferCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = transfer.fileName,
-                    color = Color.White,
+                    color = cs.onSurface,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
                     maxLines = 2,
@@ -1142,7 +1163,7 @@ private fun SlateFileTransferCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = formatTransferStatsLine(transfer),
-                    color = ChatMutedDark,
+                    color = cs.onSurfaceVariant,
                     fontSize = 12.sp,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -1166,14 +1187,14 @@ private fun SlateFileTransferCard(
                         LinearProgressIndicator(
                             progress = { (transfer.progress / 100.0).toFloat().coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-                            color = KoyBlue,
-                            trackColor = ChatIconBoxDark,
+                            color = cs.primary,
+                            trackColor = cs.surfaceContainerHighest,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (transfer.status == "transferring") {
-                                TextButton(onClick = onPause, contentPadding = PaddingValues(0.dp)) { Text("Pause", color = Color.White, fontSize = 11.sp) }
+                                TextButton(onClick = onPause, contentPadding = PaddingValues(0.dp)) { Text("Pause", color = cs.onSurface, fontSize = 11.sp) }
                             } else if (transfer.status == "paused") {
-                                TextButton(onClick = onResume, contentPadding = PaddingValues(0.dp)) { Text("Resume", color = Color.White, fontSize = 11.sp) }
+                                TextButton(onClick = onResume, contentPadding = PaddingValues(0.dp)) { Text("Resume", color = cs.onSurface, fontSize = 11.sp) }
                             }
                             TextButton(onClick = onCancel, contentPadding = PaddingValues(0.dp)) { Text("Cancel", color = KoyFailedText, fontSize = 11.sp) }
                         }
@@ -1186,12 +1207,12 @@ private fun SlateFileTransferCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, ChatCardBorderDark, RoundedCornerShape(10.dp))
-                        .background(ChatIconBoxDark.copy(alpha = 0.5f))
+                        .border(1.dp, cs.outlineVariant, RoundedCornerShape(10.dp))
+                        .background(cs.surfaceContainerHighest.copy(alpha = 0.6f))
                         .clickable { onRetry() }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                 ) {
-                    Text("Retry", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("Retry", color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -1212,18 +1233,19 @@ private fun StatusPill(label: String, bg: Color, fg: Color) {
 
 @Composable
 private fun CallHistoryPill(body: String) {
+    val cs = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = ChatCardDark,
-        border = BorderStroke(1.dp, ChatCardBorderDark),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.CallReceived, contentDescription = null, tint = KoyOnline, modifier = Modifier.size(16.dp))
+            Icon(Icons.AutoMirrored.Filled.CallReceived, contentDescription = null, tint = KoyOnline, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text(body, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(body, color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -1233,6 +1255,7 @@ private fun VoiceNoteWaveformCard(
     transfer: TransferEntity,
     onRetry: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     var playing by remember { mutableStateOf(false) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -1251,8 +1274,8 @@ private fun VoiceNoteWaveformCard(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = ChatCardDark,
-        border = BorderStroke(1.dp, ChatCardBorderDark),
+        color = cs.surfaceContainer,
+        border = BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Row(
             modifier = Modifier
@@ -1292,7 +1315,7 @@ private fun VoiceNoteWaveformCard(
                 Icon(
                     imageVector = if (playing) Icons.Default.Stop else Icons.Default.PlayArrow,
                     contentDescription = if (playing) "Stop" else "Play",
-                    tint = Color.White,
+                    tint = cs.onSurface,
                 )
             }
             Spacer(Modifier.width(6.dp))
@@ -1305,7 +1328,7 @@ private fun VoiceNoteWaveformCard(
                     val x = idx * slot
                     val y = (size.height - bh) / 2f
                     drawRoundRect(
-                        color = if (idx < barCount / 2) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.35f),
+                        color = if (idx < barCount / 2) cs.onSurface.copy(alpha = 0.85f) else cs.onSurface.copy(alpha = 0.35f),
                         topLeft = Offset(x, y),
                         size = Size(barW, bh),
                         cornerRadius = CornerRadius(barW / 2f, barW / 2f),
@@ -1313,7 +1336,7 @@ private fun VoiceNoteWaveformCard(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Text(durLabel, color = ChatMutedDark, fontSize = 12.sp)
+            Text(durLabel, color = cs.onSurfaceVariant, fontSize = 12.sp)
         }
     }
 }
@@ -1327,19 +1350,22 @@ private fun SlateTextBubble(
     status: String = "delivered",
     onLongClick: () -> Unit = {},
 ) {
+    val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(14.dp, 14.dp, if (isOutgoing) 4.dp else 14.dp, if (isOutgoing) 14.dp else 4.dp)
+    val textColor = if (isOutgoing) Color.White else cs.onSurface
+    val metaColor = if (isOutgoing) Color.White.copy(alpha = 0.72f) else cs.onSurfaceVariant
     Surface(
         modifier = Modifier
             .widthIn(max = 280.dp)
             .combinedClickable(onClick = {}, onLongClick = onLongClick),
         shape = shape,
-        color = if (isOutgoing) ChatBubbleOutStart else ChatCardDark,
-        border = if (isOutgoing) null else BorderStroke(1.dp, ChatCardBorderDark),
+        color = if (isOutgoing) ChatBubbleOutStart else cs.surfaceContainerHigh,
+        border = if (isOutgoing) null else BorderStroke(1.dp, cs.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(body, color = Color.White, fontSize = 14.sp)
+            Text(body, color = textColor, fontSize = 14.sp)
             Row(modifier = Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(timeLabel, color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
+                Text(timeLabel, color = metaColor, fontSize = 10.sp)
                 if (isOutgoing) {
                     when (status) {
                         "pending" -> {

@@ -21,6 +21,88 @@ AUDIO_EXTS = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav", ".wma"}
 APK_EXTS = {".apk"}
 
 _APK_ICON_CACHE: dict[str, QPixmap] = {}
+_AUDIO_COVER_CACHE: dict[str, QPixmap] = {}
+
+
+def _syncsafe_to_int(b: bytes) -> int:
+    return ((b[0] & 0x7F) << 21) | ((b[1] & 0x7F) << 14) | ((b[2] & 0x7F) << 7) | (b[3] & 0x7F)
+
+
+def _skip_terminated(buf: bytes, start: int, encoding: int) -> int:
+    """Return index right after the null terminator for an ID3v2 encoded string."""
+    if encoding in (1, 2):  # UTF-16 with/without BOM (double-null aligned to 2 bytes)
+        i = start
+        while i + 1 < len(buf):
+            if buf[i] == 0 and buf[i + 1] == 0:
+                return i + 2
+            i += 2
+        return len(buf)
+    idx = buf.find(b"\x00", start)
+    return idx + 1 if idx >= 0 else len(buf)
+
+
+def extract_audio_cover_art(audio_path: Path | str, size: int = 42) -> QPixmap:
+    """Extract embedded ID3v2.3/v2.4 APIC album cover art from an MP3 file without external deps."""
+    p = Path(audio_path)
+    if not p.is_file() or p.suffix.lower() != ".mp3":
+        return QPixmap()
+    try:
+        st = p.stat()
+        key = f"{p.resolve()}|{st.st_size}|{st.st_mtime_ns}|{size}"
+    except OSError:
+        return QPixmap()
+    cached = _AUDIO_COVER_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    raw_img = b""
+    try:
+        with p.open("rb") as fh:
+            hdr = fh.read(10)
+            if len(hdr) == 10 and hdr[:3] == b"ID3" and hdr[3] in (3, 4):
+                version = hdr[3]
+                flags = hdr[5]
+                tag_size = min(_syncsafe_to_int(hdr[6:10]), 2 * 1024 * 1024)
+                tag_data = fh.read(tag_size)
+                pos = 0
+                if flags & 0x40 and len(tag_data) >= 4:  # extended header
+                    ext_size = _syncsafe_to_int(tag_data[:4]) if version == 4 else int.from_bytes(tag_data[:4], "big")
+                    pos = ext_size if version == 4 else ext_size + 4
+                while pos + 10 <= len(tag_data):
+                    frame_id = tag_data[pos : pos + 4]
+                    if frame_id == b"\x00\x00\x00\x00":
+                        break
+                    size_bytes = tag_data[pos + 4 : pos + 8]
+                    frame_size = _syncsafe_to_int(size_bytes) if version == 4 else int.from_bytes(size_bytes, "big")
+                    if frame_size <= 0 or pos + 10 + frame_size > len(tag_data):
+                        break
+                    if frame_id == b"APIC":
+                        frame = tag_data[pos + 10 : pos + 10 + frame_size]
+                        if len(frame) > 4:
+                            enc = frame[0]
+                            mime_end = frame.find(b"\x00", 1)
+                            if mime_end >= 0 and mime_end + 2 < len(frame):
+                                # mime_end + 1 is picture type byte
+                                desc_start = mime_end + 2
+                                img_start = _skip_terminated(frame, desc_start, enc)
+                                if img_start < len(frame):
+                                    raw_img = frame[img_start:]
+                        break
+                    pos += 10 + frame_size
+    except Exception:
+        raw_img = b""
+
+    if raw_img:
+        pm = QPixmap()
+        if pm.loadFromData(raw_img):
+            cropped = crop_center_pixmap(pm, size, size, radius=10)
+            if len(_AUDIO_COVER_CACHE) > 64:
+                _AUDIO_COVER_CACHE.clear()
+            _AUDIO_COVER_CACHE[key] = cropped
+            return cropped
+
+    _AUDIO_COVER_CACHE[key] = QPixmap()
+    return QPixmap()
 
 
 def is_apk_path(path: Path | str) -> bool:

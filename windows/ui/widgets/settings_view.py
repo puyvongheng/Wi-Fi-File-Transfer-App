@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -31,21 +32,31 @@ from windows.discovery.interfaces import get_storage_stats, list_active_interfac
 from windows.network.security import format_fingerprint_short
 from windows.network.transport import QuicTransportAvailability
 from windows.ui.icons import create_device_avatar
+from windows.ui.media_preview import crop_center_pixmap
 
 
 class SettingsView(QWidget):
     save_requested = Signal(object)  # AppConfig
     clear_history_requested = Signal()
     avatar_changed = Signal(str)  # image file path, or "" to clear
+    cover_changed = Signal(str)  # image file path, or "" to clear
     connect_remote_requested = Signal(str, int)  # host, port
     remove_remote_requested = Signal(str, int)  # host, port
 
-    def __init__(self, config: AppConfig, fingerprint: str, avatar_path=None, parent=None) -> None:
+    def __init__(
+        self,
+        config: AppConfig,
+        fingerprint: str,
+        avatar_path=None,
+        cover_path=None,
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("ChatPane")
         self._base_config = copy.deepcopy(config)
         self._fingerprint = fingerprint
         self._avatar_path = avatar_path
+        self._cover_path = cover_path
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -71,11 +82,25 @@ class SettingsView(QWidget):
         bl.setContentsMargins(24, 18, 24, 24)
         bl.setSpacing(14)
 
-        # Profile & Avatar card
+        # Profile, Avatar & Cover Photo card
         prof_card = QFrame()
         prof_card.setObjectName("Card")
-        pl = QHBoxLayout(prof_card)
-        pl.setContentsMargins(16, 14, 16, 14)
+        prof_outer = QVBoxLayout(prof_card)
+        prof_outer.setContentsMargins(16, 14, 16, 14)
+        prof_outer.setSpacing(10)
+
+        self._cover_preview = QLabel("Cover Banner (optional)")
+        self._cover_preview.setFixedHeight(80)
+        self._cover_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._cover_preview.setScaledContents(False)
+        self._cover_preview.setStyleSheet(
+            "border-radius: 12px; background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
+            "stop:0 #2563EB, stop:0.55 #6366F1, stop:1 #38BDF8); "
+            "color: rgba(255,255,255,0.88); font-weight: 600; font-size: 12px;"
+        )
+        prof_outer.addWidget(self._cover_preview)
+
+        pl = QHBoxLayout()
         pl.setSpacing(14)
 
         self._avatar_preview = QLabel()
@@ -85,10 +110,10 @@ class SettingsView(QWidget):
 
         pcol = QVBoxLayout()
         pcol.setSpacing(6)
-        ptitle = QLabel("Profile & Avatar")
+        ptitle = QLabel("Profile, Avatar & Cover")
         ptitle.setObjectName("SectionTitle")
         pcol.addWidget(ptitle)
-        psub = QLabel("Your photo and display name sync automatically to online devices.")
+        psub = QLabel("Your photo, cover banner, nickname, and bio sync automatically to online devices.")
         psub.setObjectName("Muted")
         pcol.addWidget(psub)
         pbtns = QHBoxLayout()
@@ -97,11 +122,18 @@ class SettingsView(QWidget):
         btn_pick_av.clicked.connect(self._pick_avatar)
         btn_clear_av = QPushButton("Remove Avatar")
         btn_clear_av.clicked.connect(self._clear_avatar)
+        btn_pick_cov = QPushButton("Change Cover...")
+        btn_pick_cov.clicked.connect(self._pick_cover)
+        btn_clear_cov = QPushButton("Remove Cover")
+        btn_clear_cov.clicked.connect(self._clear_cover)
         pbtns.addWidget(btn_pick_av)
         pbtns.addWidget(btn_clear_av)
+        pbtns.addWidget(btn_pick_cov)
+        pbtns.addWidget(btn_clear_cov)
         pbtns.addStretch()
         pcol.addLayout(pbtns)
         pl.addLayout(pcol, 1)
+        prof_outer.addLayout(pl)
         bl.addWidget(prof_card)
 
         # General card
@@ -334,6 +366,7 @@ class SettingsView(QWidget):
         scroll.setWidget(body)
         root.addWidget(scroll, 1)
         self.set_avatar_path(self._avatar_path)
+        self.set_cover_path(self._cover_path)
 
     def set_avatar_path(self, avatar_path) -> None:
         self._avatar_path = avatar_path
@@ -345,6 +378,24 @@ class SettingsView(QWidget):
                 online=False,
                 avatar_path=avatar_path,
             )
+        )
+
+    def set_cover_path(self, cover_path) -> None:
+        self._cover_path = cover_path
+        if cover_path:
+            pm = QPixmap(str(cover_path))
+            if not pm.isNull():
+                cropped = crop_center_pixmap(pm, 640, 80, radius=12)
+                self._cover_preview.setPixmap(cropped)
+                self._cover_preview.setText("")
+                self._cover_preview.setStyleSheet("border-radius: 12px; background: transparent;")
+                return
+        self._cover_preview.clear()
+        self._cover_preview.setText("Cover Banner (optional)")
+        self._cover_preview.setStyleSheet(
+            "border-radius: 12px; background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
+            "stop:0 #2563EB, stop:0.55 #6366F1, stop:1 #38BDF8); "
+            "color: rgba(255,255,255,0.88); font-weight: 600; font-size: 12px;"
         )
 
     def _pick_avatar(self) -> None:
@@ -359,6 +410,19 @@ class SettingsView(QWidget):
 
     def _clear_avatar(self) -> None:
         self.avatar_changed.emit("")
+
+    def _pick_cover(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Choose Cover Banner",
+            "",
+            "Images (*.png *.jpg *.jpeg *.webp *.bmp)",
+        )
+        if path:
+            self.cover_changed.emit(path)
+
+    def _clear_cover(self) -> None:
+        self.cover_changed.emit("")
 
     def _pick_download_dir(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Choose Download Destination", self._download_dir.text())

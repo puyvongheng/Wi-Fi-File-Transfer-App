@@ -48,6 +48,7 @@ class RuntimeBridge(QObject):
     remote_peer_connected = Signal(object, float)  # Device, rtt_ms
     remote_peer_failed = Signal(str, str)  # endpoint, error
     scan_status_changed = Signal(bool, str)  # is_scanning, status_text
+    ping_result = Signal(str, bool, str)  # device_id, ok, message
     runtime_ready = Signal(int)  # bound TCP port
     runtime_error = Signal(str)
 
@@ -506,6 +507,22 @@ class AsyncNetworkRuntime:
     def refresh_discovery(self) -> None:
         if self.discovery is not None:
             self.submit(self.discovery.refresh_now())
+
+    def ping_peer(self, device: Device) -> None:
+        if self.transfers is None:
+            self.bridge.ping_result.emit(device.id, False, "Network runtime not started")
+            return
+
+        async def _do_ping() -> None:
+            try:
+                assert self.transfers is not None
+                rtt_ms, via_relay = await self.transfers.ping_peer(device)
+                route = "via relay" if via_relay else "direct"
+                self.bridge.ping_result.emit(device.id, True, f"Pong • {rtt_ms:.1f} ms ({route})")
+            except Exception as exc:
+                self.bridge.ping_result.emit(device.id, False, f"Ping failed: {exc}")
+
+        self.submit(_do_ping())
 
     def scan_missing_devices(self) -> None:
         """Actively scan local Wi-Fi/LAN /24 subnets + saved IPs via unicast UDP & TCP TLS probe."""

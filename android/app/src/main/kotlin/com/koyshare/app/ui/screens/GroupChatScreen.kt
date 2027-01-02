@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Call
@@ -47,7 +48,6 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
@@ -57,6 +57,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -95,14 +96,8 @@ import com.koyshare.app.ui.components.InlineAudioPlayerCard
 import com.koyshare.app.ui.components.InlineVoiceNoteCard
 import com.koyshare.app.ui.components.TransferFolderBrowserDialog
 import com.koyshare.app.ui.components.formatTransferStatsLine
-import com.koyshare.app.ui.theme.ChatBgDark
 import com.koyshare.app.ui.theme.ChatBubbleOutEnd
 import com.koyshare.app.ui.theme.ChatBubbleOutStart
-import com.koyshare.app.ui.theme.ChatCardBorderDark
-import com.koyshare.app.ui.theme.ChatCardDark
-import com.koyshare.app.ui.theme.ChatComposerPillDark
-import com.koyshare.app.ui.theme.ChatMutedDark
-import com.koyshare.app.ui.theme.ChatTopPillDark
 import com.koyshare.app.ui.theme.KoyBlue
 import com.koyshare.app.ui.theme.KoyDanger
 import com.koyshare.app.ui.theme.KoyOnline
@@ -151,11 +146,12 @@ fun GroupEditorDialog(
         mutableStateListOf<String>().apply { addAll(initialSelected) }
     }
 
+    val cs = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = ChatTopPillDark,
-        titleContentColor = Color.White,
-        textContentColor = Color.White,
+        containerColor = cs.surfaceContainerLow,
+        titleContentColor = cs.onSurface,
+        textContentColor = cs.onSurface,
         title = { Text(if (existingGroup != null) "Edit Group" else "Create Device Group", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -180,7 +176,7 @@ fun GroupEditorDialog(
                     ) { Text("Clear") }
                 }
                 if (devices.isEmpty()) {
-                    Text("No devices discovered yet.", color = ChatMutedDark, fontSize = 13.sp)
+                    Text("No devices discovered yet.", color = cs.onSurfaceVariant, fontSize = 13.sp)
                 } else {
                     LazyColumn(modifier = Modifier.height(210.dp)) {
                         items(devices, key = { it.id }) { dev ->
@@ -204,10 +200,10 @@ fun GroupEditorDialog(
                                     },
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(dev.deviceName, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                                    Text(dev.deviceName, color = cs.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                                     Text(
                                         "${if (online) "Online" else "Offline"} • ${dev.operatingSystem.replaceFirstChar { it.uppercase() }}",
-                                        color = if (online) KoyOnline else ChatMutedDark,
+                                        color = if (online) KoyOnline else cs.onSurfaceVariant,
                                         fontSize = 12.sp,
                                     )
                                 }
@@ -329,15 +325,16 @@ fun GroupChatScreen(
         if (timeline.isNotEmpty()) listState.animateScrollToItem(timeline.size - 1)
     }
 
+    val cs = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = ChatBgDark,
-        contentColor = Color.White,
+        color = cs.background,
+        contentColor = cs.onBackground,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val step = 64.dp.toPx()
-                val dotColor = Color.White.copy(alpha = 0.035f)
+                val dotColor = cs.onBackground.copy(alpha = 0.04f)
                 var y = 24f
                 var row = 0
                 while (y < size.height) {
@@ -370,18 +367,18 @@ fun GroupChatScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(ChatTopPillDark.copy(alpha = 0.94f))
+                            .background(cs.surfaceContainerLow.copy(alpha = 0.94f))
                             .clickable { onBack() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = cs.onSurface)
                     }
 
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(26.dp))
-                            .background(ChatTopPillDark.copy(alpha = 0.94f))
+                            .background(cs.surfaceContainerLow.copy(alpha = 0.94f))
                             .clickable { showEditDialog = true }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -397,10 +394,10 @@ fun GroupChatScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(group.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(group.name, color = cs.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "${members.size} members • $onlineCount online",
-                                color = if (onlineCount > 0) KoyOnline else ChatMutedDark,
+                                color = if (onlineCount > 0) KoyOnline else cs.onSurfaceVariant,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                             )
@@ -411,43 +408,43 @@ fun GroupChatScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(ChatTopPillDark.copy(alpha = 0.94f))
+                            .background(cs.surfaceContainerLow.copy(alpha = 0.94f))
                             .clickable(enabled = onlineCount > 0) { launchGroupCall("audio") },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Default.Call, contentDescription = "Group Voice Call", tint = if (onlineCount > 0) KoyBlue else ChatMutedDark, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Default.Call, contentDescription = "Group Voice Call", tint = if (onlineCount > 0) cs.primary else cs.onSurfaceVariant, modifier = Modifier.size(19.dp))
                     }
 
                     Box(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(ChatTopPillDark.copy(alpha = 0.94f))
+                            .background(cs.surfaceContainerLow.copy(alpha = 0.94f))
                             .clickable(enabled = onlineCount > 0) { launchGroupCall("video") },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Default.Videocam, contentDescription = "Group Video Call", tint = if (onlineCount > 0) KoyOnline else ChatMutedDark, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Default.Videocam, contentDescription = "Group Video Call", tint = if (onlineCount > 0) KoyOnline else cs.onSurfaceVariant, modifier = Modifier.size(19.dp))
                     }
 
                     Box(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(ChatTopPillDark.copy(alpha = 0.94f))
+                            .background(cs.surfaceContainerLow.copy(alpha = 0.94f))
                             .clickable { showEditDialog = true },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit Group", tint = Color.White, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Default.Edit, contentDescription = "Edit Group", tint = cs.onSurface, modifier = Modifier.size(19.dp))
                     }
                 }
 
                 // Timeline
                 if (timeline.isEmpty()) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Surface(shape = RoundedCornerShape(16.dp), color = ChatTopPillDark.copy(alpha = 0.85f)) {
+                        Surface(shape = RoundedCornerShape(16.dp), color = cs.surfaceContainerLow.copy(alpha = 0.9f)) {
                             Text(
                                 "Send once to all ${members.size} member(s) in \"${group.name}\"!",
-                                color = ChatMutedDark,
+                                color = cs.onSurfaceVariant,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                             )
@@ -478,22 +475,22 @@ fun GroupChatScreen(
                                             val shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 5.dp)
                                             Surface(
                                                 shape = shape,
-                                                color = ChatCardDark,
-                                                border = BorderStroke(1.dp, ChatCardBorderDark),
+                                                color = cs.surfaceContainerHigh,
+                                                border = BorderStroke(1.dp, cs.outlineVariant),
                                                 modifier = Modifier
                                                     .widthIn(max = 290.dp)
                                                     .combinedClickable(onClick = {}, onLongClick = { actionGroupMsg = entry.msg }),
                                             ) {
                                                 Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
                                                     if (senderLabel.isNotBlank()) {
-                                                        Text(senderLabel, color = KoyBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                        Text(senderLabel, color = cs.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                         Spacer(Modifier.height(2.dp))
                                                     }
-                                                    Text(msgText, color = Color.White, fontSize = 15.sp)
+                                                    Text(msgText, color = cs.onSurface, fontSize = 15.sp)
                                                     Spacer(Modifier.height(3.dp))
                                                     Text(
                                                         MediaHelper.formatTime(entry.msg.createdAt),
-                                                        color = ChatMutedDark,
+                                                        color = cs.onSurfaceVariant,
                                                         fontSize = 10.sp,
                                                         modifier = Modifier.align(Alignment.End),
                                                     )
@@ -570,10 +567,12 @@ fun GroupChatScreen(
                                                 RoundedCornerShape(18.dp, 18.dp, 5.dp, 18.dp)
                                             }
                                             val cardBg = if (isIn) {
-                                                Brush.horizontalGradient(listOf(ChatCardDark, ChatCardDark))
+                                                Brush.horizontalGradient(listOf(cs.surfaceContainer, cs.surfaceContainer))
                                             } else {
                                                 Brush.horizontalGradient(listOf(Color(0xFF284B7A), Color(0xFF425299)))
                                             }
+                                            val cardFg = if (isIn) cs.onSurface else Color.White
+                                            val cardMuted = if (isIn) cs.onSurfaceVariant else Color.White.copy(alpha = 0.78f)
                                             Column(
                                                 modifier = Modifier
                                                     .widthIn(min = 240.dp, max = 300.dp)
@@ -595,12 +594,12 @@ fun GroupChatScreen(
                                             ) {
                                                 Text(
                                                     badgeText,
-                                                    color = if (isIn) KoyBlue else Color(0xFFE0D7FF),
+                                                    color = if (isIn) cs.primary else Color(0xFFE0D7FF),
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(6.dp))
-                                                        .background(Color.White.copy(alpha = 0.14f))
+                                                        .background(cardFg.copy(alpha = 0.12f))
                                                         .padding(horizontal = 7.dp, vertical = 2.dp),
                                                 )
                                                 Spacer(Modifier.height(6.dp))
@@ -614,16 +613,16 @@ fun GroupChatScreen(
                                                         )
                                                     } else {
                                                         Box(
-                                                            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.16f)),
+                                                            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(9.dp)).background(cardFg.copy(alpha = 0.12f)),
                                                             contentAlignment = Alignment.Center,
                                                         ) {
-                                                            Text(extLabel.take(4), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                                            Text(extLabel.take(4), color = cardFg, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                                         }
                                                     }
                                                     Spacer(Modifier.width(10.dp))
                                                     Column(modifier = Modifier.weight(1f)) {
-                                                        Text(tr.fileName, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                        Text(formatTransferStatsLine(tr), color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp)
+                                                        Text(tr.fileName, color = cardFg, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                        Text(formatTransferStatsLine(tr), color = cardMuted, fontSize = 11.sp)
                                                     }
                                                 }
                                                 if (tr.status in listOf("queued", "connecting", "awaiting_approval", "transferring", "paused")) {
@@ -631,17 +630,17 @@ fun GroupChatScreen(
                                                     LinearProgressIndicator(
                                                         progress = { (tr.progress / 100.0).toFloat().coerceIn(0f, 1f) },
                                                         modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-                                                        color = KoyBlue,
-                                                        trackColor = Color.White.copy(alpha = 0.2f),
+                                                        color = cs.primary,
+                                                        trackColor = cardFg.copy(alpha = 0.2f),
                                                     )
                                                 } else if (tr.status in listOf("failed", "rejected", "cancelled")) {
                                                     Spacer(Modifier.height(4.dp))
                                                     Text(tr.errorMessage.ifBlank { tr.status }, color = KoyDanger, fontSize = 11.sp)
                                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                                         TextButton(onClick = { viewModel.retryTransfer(tr.transferId) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
-                                                            Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                                            Icon(Icons.Default.Refresh, contentDescription = null, tint = cardFg, modifier = Modifier.size(14.dp))
                                                             Spacer(Modifier.width(3.dp))
-                                                            Text("Retry", color = Color.White, fontSize = 11.sp)
+                                                            Text("Retry", color = cardFg, fontSize = 11.sp)
                                                         }
                                                     }
                                                 }
@@ -664,29 +663,29 @@ fun GroupChatScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(28.dp))
-                            .background(ChatComposerPillDark)
+                            .background(cs.surfaceContainerHigh)
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = { galleryPicker.launch(arrayOf("image/*", "video/*")) }, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Default.Image, contentDescription = "Photos & Videos", tint = ChatMutedDark)
+                            Icon(Icons.Default.Image, contentDescription = "Photos & Videos", tint = cs.onSurfaceVariant)
                         }
                         Box(modifier = Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
-                            if (text.isEmpty()) Text("Send to group...", color = ChatMutedDark, fontSize = 15.sp)
+                            if (text.isEmpty()) Text("Send to group...", color = cs.onSurfaceVariant, fontSize = 15.sp)
                             BasicTextField(
                                 value = text,
                                 onValueChange = { text = it },
-                                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
-                                cursorBrush = SolidColor(KoyBlue),
+                                textStyle = TextStyle(color = cs.onSurface, fontSize = 15.sp),
+                                cursorBrush = SolidColor(cs.primary),
                                 maxLines = 4,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
                         IconButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = "Folder", tint = ChatMutedDark, modifier = Modifier.size(21.dp))
+                            Icon(Icons.Default.FolderOpen, contentDescription = "Folder", tint = cs.onSurfaceVariant, modifier = Modifier.size(21.dp))
                         }
                         IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Default.AttachFile, contentDescription = "File", tint = ChatMutedDark, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Default.AttachFile, contentDescription = "File", tint = cs.onSurfaceVariant, modifier = Modifier.size(22.dp))
                         }
                     }
                     Box(
@@ -729,15 +728,15 @@ fun GroupChatScreen(
         val onlineMembers = members.filter { it.connectionStatus == "online" }
         AlertDialog(
             onDismissRequest = { groupCallPickerMode = null },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
+            containerColor = cs.surfaceContainerLow,
+            titleContentColor = cs.onSurface,
             title = { Text("Choose Member to Call", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     onlineMembers.forEach { m ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = ChatCardDark,
+                            color = cs.surfaceContainer,
                             modifier = Modifier.fillMaxWidth().clickable {
                                 groupCallPickerMode = null
                                 startGroupMemberCall(m, mode)
@@ -745,7 +744,7 @@ fun GroupChatScreen(
                         ) {
                             Text(
                                 m.deviceName,
-                                color = Color.White,
+                                color = cs.onSurface,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             )
@@ -788,14 +787,14 @@ fun GroupChatScreen(
         val rawBody = if (m.sentCount < 0) m.body.substringAfter('\n', m.body) else m.body
         AlertDialog(
             onDismissRequest = { actionGroupMsg = null },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
+            containerColor = cs.surfaceContainerLow,
+            titleContentColor = cs.onSurface,
             title = { Text("Group Message", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text(
                         "Copy Text",
-                        color = Color.White,
+                        color = cs.onSurface,
                         modifier = Modifier.fillMaxWidth().clickable {
                             clipboard.setText(AnnotatedString(rawBody))
                             actionGroupMsg = null
@@ -803,7 +802,7 @@ fun GroupChatScreen(
                     )
                     Text(
                         "Forward...",
-                        color = KoyBlue,
+                        color = cs.primary,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.fillMaxWidth().clickable {
                             forwardTextTarget = rawBody
@@ -813,7 +812,7 @@ fun GroupChatScreen(
                     if (m.sentCount >= 0) {
                         Text(
                             "Edit Message",
-                            color = Color.White,
+                            color = cs.onSurface,
                             modifier = Modifier.fillMaxWidth().clickable {
                                 editGroupMsgInput = m.body
                                 editGroupMsgTarget = m
@@ -839,8 +838,8 @@ fun GroupChatScreen(
     editGroupMsgTarget?.let { m ->
         AlertDialog(
             onDismissRequest = { editGroupMsgTarget = null },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
+            containerColor = cs.surfaceContainerLow,
+            titleContentColor = cs.onSurface,
             title = { Text("Edit Message", fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
@@ -867,16 +866,16 @@ fun GroupChatScreen(
         val canForward = tr.status == "completed" || tr.direction == "outgoing"
         AlertDialog(
             onDismissRequest = { deleteGroupTransferTarget = null },
-            containerColor = ChatTopPillDark,
-            titleContentColor = Color.White,
-            textContentColor = Color.White,
+            containerColor = cs.surfaceContainerLow,
+            titleContentColor = cs.onSurface,
+            textContentColor = cs.onSurface,
             title = { Text(tr.fileName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column {
                     if (canForward) {
                         Text(
                             "Forward...",
-                            color = KoyBlue,
+                            color = cs.primary,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.fillMaxWidth().clickable {
                                 forwardTransferTarget = tr
@@ -943,7 +942,7 @@ fun GroupChatScreen(
                     IconButton(onClick = { previewPair = null }) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White) }
                     Text(fileName, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     IconButton(onClick = { MediaHelper.openFileExternally(context, pathOrUri, fileName) }) {
-                        Icon(Icons.Default.OpenInNew, contentDescription = "Open", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open", tint = Color.White)
                     }
                 }
             }

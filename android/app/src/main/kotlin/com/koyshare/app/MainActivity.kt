@@ -39,16 +39,27 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.CompositionLocalProvider
 import com.koyshare.app.util.LocalAppStrings
 import com.koyshare.app.util.stringsForLanguage
@@ -107,6 +118,7 @@ data class PendingExternalShare(
 class MainActivity : ComponentActivity() {
     private val pendingShareState = mutableStateOf<PendingExternalShare?>(null)
 
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         extractShareIntent(intent)?.let { pendingShareState.value = it }
@@ -507,25 +519,87 @@ class MainActivity : ComponentActivity() {
                 }
 
                 approval?.let { req ->
-                    AlertDialog(
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    ModalBottomSheet(
                         onDismissRequest = { req.onDecision(false, false, false) },
-                        containerColor = ChatTopPillDark,
-                        titleContentColor = Color.White,
-                        textContentColor = Color.White,
-                        title = { Text("Incoming from ${req.senderName}") },
-                        text = {
-                            Text(
-                                "${req.displayName}\n${req.itemCount} item(s) • ${FormatUtils.formatBytes(req.totalSize)}\n" +
-                                    "Key ID: ${PathSanitizer.formatFingerprintShort(req.senderFingerprint)}",
-                            )
-                        },
-                        confirmButton = {
-                            Button(onClick = { req.onDecision(true, true, false) }) { Text("Trust & Accept") }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { req.onDecision(false, false, false) }) { Text("Decline") }
-                        },
-                    )
+                        sheetState = sheetState,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 20.dp)
+                                .padding(bottom = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Default.VerifiedUser,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        "Incoming from ${req.senderName}",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        "${req.itemCount} item(s) • ${FormatUtils.formatBytes(req.totalSize)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(req.displayName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "Key ID: ${PathSanitizer.formatFingerprintShort(req.senderFingerprint)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = { req.onDecision(false, false, false) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(0.45f).height(48.dp),
+                                ) { Text("Decline") }
+                                Button(
+                                    onClick = { req.onDecision(true, true, false) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f).height(48.dp),
+                                ) { Text("Trust & Accept") }
+                            }
+                        }
+                    }
                 }
                 }
             }
@@ -590,6 +664,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ShareToKoyPickerDialog(
     share: PendingExternalShare,
@@ -600,125 +675,149 @@ private fun ShareToKoyPickerDialog(
     onSendToGroup: (DeviceGroupEntity, skipDuplicates: Boolean) -> Unit,
     onSendToDevice: (DeviceEntity, skipDuplicates: Boolean) -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val onlineCount = devices.count { it.connectionStatus == "online" }
     var skipDuplicates by remember(share) { mutableStateOf(true) }
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = ChatTopPillDark,
-        titleContentColor = Color.White,
-        textContentColor = Color.White,
-        title = { Text("Share / Sync to KOY SHARE", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ChatCardDark,
-                    border = BorderStroke(1.dp, ChatCardBorderDark),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val isKoyVideoSync = share.syncSource == "koy_video_downloader"
-                    val summary = when {
-                        isKoyVideoSync && share.uris.size == 1 -> "Koy Video Sync · 1 download ready"
-                        isKoyVideoSync && share.uris.size > 1 -> "Koy Video Sync · ${share.uris.size} downloads ready"
-                        share.uris.size == 1 -> "1 file ready to send"
-                        share.uris.size > 1 -> "${share.uris.size} files ready to send"
-                        else -> share.sharedText.take(120)
-                    }
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Share / Sync to KOY SHARE", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                val isKoyVideoSync = share.syncSource == "koy_video_downloader"
+                val summary = when {
+                    isKoyVideoSync && share.uris.size == 1 -> "Koy Video Sync · 1 download ready"
+                    isKoyVideoSync && share.uris.size > 1 -> "Koy Video Sync · ${share.uris.size} downloads ready"
+                    share.uris.size == 1 -> "1 file ready to send"
+                    share.uris.size > 1 -> "${share.uris.size} files ready to send"
+                    else -> share.sharedText.take(120)
+                }
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        summary,
+                        color = if (isKoyVideoSync) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (isKoyVideoSync) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isKoyVideoSync) {
                         Text(
-                            summary,
-                            color = if (isKoyVideoSync) KoyBlue else Color.White,
-                            fontWeight = if (isKoyVideoSync) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            "Duplicates skipped automatically so both devices stay synced.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
                         )
-                        if (isKoyVideoSync) {
-                            Text(
-                                "Duplicates skipped automatically so both devices stay synced.",
-                                color = ChatMutedDark,
-                                fontSize = 11.sp,
-                            )
-                        }
-                    }
-                }
-
-                if (share.uris.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { skipDuplicates = !skipDuplicates },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.Checkbox(
-                            checked = skipDuplicates,
-                            onCheckedChange = { skipDuplicates = it },
-                        )
-                        Text(
-                            "Sync mode: skip exact duplicates (មិនស្ទួន)",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-
-                // All Online Devices 1-tap option
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = KoyBlue.copy(alpha = 0.22f),
-                    border = BorderStroke(1.dp, KoyBlue),
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = onlineCount > 0) { onSendToAll(skipDuplicates) },
-                ) {
-                    Row(modifier = Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Devices, contentDescription = null, tint = KoyBlue, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("All Online Devices", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text("$onlineCount online now", color = ChatMutedDark, fontSize = 11.sp)
-                        }
-                    }
-                }
-
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 220.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(groups, key = { "sg:${it.id}" }) { grp ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ChatCardDark,
-                            border = BorderStroke(1.dp, ChatCardBorderDark),
-                            modifier = Modifier.fillMaxWidth().clickable { onSendToGroup(grp, skipDuplicates) },
-                        ) {
-                            Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Groups, contentDescription = null, tint = KoyBlue, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text(grp.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                    items(devices, key = { "sd:${it.id}" }) { dev ->
-                        val online = dev.connectionStatus == "online"
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ChatCardDark,
-                            border = BorderStroke(1.dp, ChatCardBorderDark),
-                            modifier = Modifier.fillMaxWidth().clickable { onSendToDevice(dev, skipDuplicates) },
-                        ) {
-                            Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = if (online) KoyOnline else ChatMutedDark, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Column {
-                                    Text(dev.deviceName, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text(if (online) "Online" else "Offline", color = if (online) KoyOnline else ChatMutedDark, fontSize = 11.sp)
-                                }
-                            }
-                        }
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+
+            if (share.uris.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { skipDuplicates = !skipDuplicates },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Checkbox(
+                        checked = skipDuplicates,
+                        onCheckedChange = { skipDuplicates = it },
+                    )
+                    Text(
+                        "Sync mode: skip exact duplicates (មិនស្ទួន)",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+
+            // All Online Devices 1-tap option
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth().clickable(enabled = onlineCount > 0) { onSendToAll(skipDuplicates) },
+            ) {
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Default.Devices, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    },
+                    headlineContent = { Text("All Online Devices", fontWeight = FontWeight.Bold) },
+                    supportingContent = { Text("$onlineCount online now", color = KoyOnline) },
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 260.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(groups, key = { "sg:${it.id}" }) { grp ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth().clickable { onSendToGroup(grp, skipDuplicates) },
+                    ) {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = { Icon(Icons.Default.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.secondary) },
+                            headlineContent = { Text(grp.name, fontWeight = FontWeight.SemiBold) },
+                        )
+                    }
+                }
+                items(devices, key = { "sd:${it.id}" }) { dev ->
+                    val online = dev.connectionStatus == "online"
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth().clickable { onSendToDevice(dev, skipDuplicates) },
+                    ) {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    Icons.Default.PhoneAndroid,
+                                    contentDescription = null,
+                                    tint = if (online) KoyOnline else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            headlineContent = { Text(dev.deviceName, fontWeight = FontWeight.SemiBold) },
+                            supportingContent = {
+                                Text(
+                                    if (online) "Online" else "Offline",
+                                    color = if (online) KoyOnline else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) { Text("Cancel") }
+        }
+    }
 }
