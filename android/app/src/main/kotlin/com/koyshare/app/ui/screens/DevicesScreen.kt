@@ -96,7 +96,6 @@ import androidx.compose.ui.unit.sp
 import com.koyshare.app.ui.components.DeviceProfileDialog
 import com.koyshare.app.ui.theme.ChatBubbleOutEnd
 import com.koyshare.app.ui.theme.ChatBubbleOutStart
-import com.koyshare.app.ui.theme.ChatTopPillDark
 import com.koyshare.app.ui.theme.KoyBlue
 import com.koyshare.app.ui.theme.KoyDanger
 import com.koyshare.app.ui.theme.KoyOnline

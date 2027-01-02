@@ -3,6 +3,7 @@ package com.koyshare.app.ui.screens
 import android.Manifest
 import android.graphics.Bitmap
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -12,6 +13,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.content.MediaType
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +40,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -270,7 +279,26 @@ fun GroupChatScreen(
     }
 
     val listState = rememberLazyListState()
-    var text by remember { mutableStateOf("") }
+    val textFieldState = rememberTextFieldState()
+    val text = textFieldState.text.toString()
+    val receiveContentListener = remember(group.id) {
+        ReceiveContentListener { transferableContent ->
+            if (!transferableContent.hasMediaType(MediaType.Image)) {
+                return@ReceiveContentListener transferableContent
+            }
+            val clipData = transferableContent.clipEntry.clipData
+            val copiedUris = mutableListOf<Uri>()
+            for (i in 0 until clipData.itemCount) {
+                val uri = clipData.getItemAt(i).uri ?: continue
+                MediaHelper.copyContentUriToCacheFile(context, uri)?.let { copiedUris.add(it) }
+            }
+            if (copiedUris.isNotEmpty()) {
+                viewModel.sendFilesToGroup(group, copiedUris, isFolder = false)
+                Toast.makeText(context, "Sending pasted image...", Toast.LENGTH_SHORT).show()
+            }
+            transferableContent.consume { item -> item.uri != null }
+        }
+    }
     var showEditDialog by remember { mutableStateOf(false) }
     var groupCallPickerMode by remember { mutableStateOf<String?>(null) }
     var pendingGroupCallTarget by remember { mutableStateOf<Pair<DeviceEntity, String>?>(null) }
@@ -673,12 +701,13 @@ fun GroupChatScreen(
                         Box(modifier = Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
                             if (text.isEmpty()) Text("Send to group...", color = cs.onSurfaceVariant, fontSize = 15.sp)
                             BasicTextField(
-                                value = text,
-                                onValueChange = { text = it },
+                                state = textFieldState,
+                                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
                                 textStyle = TextStyle(color = cs.onSurface, fontSize = 15.sp),
                                 cursorBrush = SolidColor(cs.primary),
-                                maxLines = 4,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .contentReceiver(receiveContentListener),
                             )
                         }
                         IconButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.size(36.dp)) {
@@ -699,7 +728,7 @@ fun GroupChatScreen(
                             .clickable {
                                 if (text.isNotBlank()) {
                                     viewModel.sendTextToGroup(group, text)
-                                    text = ""
+                                    textFieldState.clearText()
                                 } else if (isRecordingVoice) {
                                     viewModel.stopAndSendVoiceToGroup(group)
                                 } else {

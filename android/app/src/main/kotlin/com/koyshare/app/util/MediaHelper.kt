@@ -619,4 +619,39 @@ object MediaHelper {
             }
         }
     }
+
+    /**
+     * Synchronously copies a content:// URI (e.g. from Gboard/IME clipboard) into app cache
+     * so temporary read permissions granted during paste do not expire before transfer starts.
+     */
+    fun copyContentUriToCacheFile(context: Context, uri: Uri): Uri? {
+        return try {
+            val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+            val ext = when {
+                mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
+                mime.contains("webp") -> "webp"
+                mime.contains("gif") -> "gif"
+                mime.contains("png") -> "png"
+                else -> "png"
+            }
+            val dir = File(context.cacheDir, "clipboard_media").apply { mkdirs() }
+            val existing = dir.listFiles()?.sortedBy { it.lastModified() }.orEmpty()
+            if (existing.size > 40) {
+                existing.take(existing.size - 40).forEach { it.delete() }
+            }
+            val rand = (1000..9999).random()
+            val outFile = File(dir, "pasted_${System.currentTimeMillis()}_$rand.$ext")
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                outFile.outputStream().use { output -> input.copyTo(output) }
+            } ?: 0L
+            if (copied > 0L && outFile.length() > 0L) {
+                Uri.fromFile(outFile)
+            } else {
+                outFile.delete()
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 }

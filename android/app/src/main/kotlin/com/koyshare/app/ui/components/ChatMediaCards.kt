@@ -214,11 +214,12 @@ fun InlineAudioPlayerCard(
     }
 
     val cs = MaterialTheme.colorScheme
+    val bubbleShape = RoundedCornerShape(16.dp, 16.dp, if (isOutgoing) 4.dp else 16.dp, if (isOutgoing) 16.dp else 4.dp)
     Surface(
-        modifier = Modifier.fillMaxWidth(0.92f),
-        shape = RoundedCornerShape(16.dp),
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth(0.82f),
+        shape = bubbleShape,
+        color = if (isOutgoing) cs.primaryContainer.copy(alpha = 0.42f) else cs.surfaceContainer,
+        border = BorderStroke(1.dp, if (isOutgoing) cs.primary.copy(alpha = 0.45f) else cs.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             if (headerBadge.isNotBlank()) {
@@ -455,10 +456,11 @@ fun InlineVoiceNoteCard(
     val clock = MediaHelper.formatAudioClock(shownMs)
 
     val cs = MaterialTheme.colorScheme
+    val bubbleShape = RoundedCornerShape(16.dp, 16.dp, if (isOutgoing) 4.dp else 16.dp, if (isOutgoing) 16.dp else 4.dp)
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        shape = bubbleShape,
+        color = if (isOutgoing) cs.primaryContainer.copy(alpha = 0.42f) else cs.surfaceContainer,
+        border = BorderStroke(1.dp, if (isOutgoing) cs.primary.copy(alpha = 0.45f) else cs.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             if (headerBadge.isNotBlank()) {

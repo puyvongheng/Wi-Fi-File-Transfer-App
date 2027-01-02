@@ -322,10 +322,35 @@ class ConversationView(QWidget):
         self._btn_edit_group.clicked.connect(self._emit_edit_group)
         hl.addWidget(self._btn_edit_group)
 
+        self._btn_search = QPushButton("Search")
+        self._btn_search.setToolTip("Search messages & files")
+        self._btn_search.clicked.connect(self._toggle_search_bar)
+        hl.addWidget(self._btn_search)
+
         btn_info = QPushButton("Info")
         btn_info.clicked.connect(self.toggle_info_clicked.emit)
         hl.addWidget(btn_info)
         root.addWidget(header)
+
+        # Collapsible real-time in-chat search bar
+        self._search_bar = QWidget()
+        self._search_bar.setObjectName("HeaderBar")
+        self._search_bar.setFixedHeight(44)
+        sbl = QHBoxLayout(self._search_bar)
+        sbl.setContentsMargins(16, 4, 16, 6)
+        sbl.setSpacing(8)
+        self._search_input = QLineEdit()
+        self._search_input.setPlaceholderText("Search messages & files...")
+        self._search_input.textChanged.connect(self.apply_search_filter)
+        self._search_count_lbl = QLabel("")
+        self._search_count_lbl.setObjectName("Muted")
+        btn_close_search = QPushButton("Close")
+        btn_close_search.clicked.connect(self._close_search_bar)
+        sbl.addWidget(self._search_input, 1)
+        sbl.addWidget(self._search_count_lbl)
+        sbl.addWidget(btn_close_search)
+        self._search_bar.setVisible(False)
+        root.addWidget(self._search_bar)
 
         # Scrollable messages area
         self._scroll = QScrollArea()
@@ -374,6 +399,11 @@ class ConversationView(QWidget):
         self._input.installEventFilter(self)
         cl.addWidget(self._input, 1)
 
+        self._btn_paste = QPushButton("Paste")
+        self._btn_paste.setToolTip("Paste text, screenshot, or files from clipboard")
+        self._btn_paste.clicked.connect(self._on_paste_button_clicked)
+        cl.addWidget(self._btn_paste)
+
         self._btn_voice = QPushButton("Mic")
         self._btn_voice.setToolTip("Record / Stop & Send Voice Note")
         self._btn_voice.clicked.connect(lambda: self.voice_record_toggled.emit(self._device_id))
@@ -404,7 +434,45 @@ class ConversationView(QWidget):
         self._btn_voice.style().unpolish(self._btn_voice)
         self._btn_voice.style().polish(self._btn_voice)
 
+    def _toggle_search_bar(self) -> None:
+        show = not self._search_bar.isVisible()
+        self._search_bar.setVisible(show)
+        if show:
+            self._search_input.setFocus()
+            self.apply_search_filter(self._search_input.text())
+        else:
+            self._search_input.clear()
+            self.apply_search_filter("")
+
+    def _close_search_bar(self) -> None:
+        self._search_input.clear()
+        self._search_bar.setVisible(False)
+        self.apply_search_filter("")
+
+    def apply_search_filter(self, query: str) -> None:
+        q = (query or "").strip().lower()
+        matches = 0
+        total = 0
+        for i in range(self._msg_layout.count() - 1):
+            w = self._msg_layout.itemAt(i).widget()
+            if w is None:
+                continue
+            search_text = str(w.property("search_text") or "")
+            if not q:
+                w.setVisible(True)
+                total += 1
+            else:
+                hit = q in search_text
+                w.setVisible(hit)
+                if hit:
+                    matches += 1
+        if q:
+            self._search_count_lbl.setText(f"{matches} match(es)")
+        else:
+            self._search_count_lbl.setText("")
+
     def set_all_devices_mode(self, online_count: int) -> None:
+        self._close_search_bar()
         self._device_id = ALL_DEVICES_ID
         self._btn_edit_group.setVisible(False)
         for b in (self._btn_call_audio, self._btn_call_video, self._btn_call_screen):
@@ -421,6 +489,7 @@ class ConversationView(QWidget):
         self._btn_send.setEnabled(True)
 
     def set_group(self, group: DeviceGroup, members: list[Device]) -> None:
+        self._close_search_bar()
         self._device_id = f"{GROUP_ID_PREFIX}{group.id}"
         online_cnt = sum(1 for m in members if m.connection_status == "online")
         self._btn_edit_group.setVisible(True)
@@ -443,6 +512,8 @@ class ConversationView(QWidget):
         self._btn_send.setEnabled(True)
 
     def set_device(self, device: Device, avatar_path=None) -> None:
+        if self._device_id != device.id:
+            self._close_search_bar()
         self._device_id = device.id
         self._btn_edit_group.setVisible(False)
         online = device.connection_status == "online"
@@ -655,6 +726,7 @@ class ConversationView(QWidget):
 
     def _insert_call_pill(self, msg: Message) -> None:
         wrap = QWidget()
+        wrap.setProperty("search_text", (msg.body or "").lower())
         hl = QHBoxLayout(wrap)
         hl.setContentsMargins(0, 0, 0, 0)
         pill = QFrame()
@@ -670,6 +742,7 @@ class ConversationView(QWidget):
 
     def _insert_text_bubble(self, msg: Message, is_group: bool = False, raw_body: str | None = None) -> None:
         wrap = QWidget()
+        wrap.setProperty("search_text", (raw_body if raw_body is not None else msg.body or "").lower())
         hl = QHBoxLayout(wrap)
         hl.setContentsMargins(0, 0, 0, 0)
         bubble = QFrame()
@@ -726,6 +799,7 @@ class ConversationView(QWidget):
 
     def _insert_transfer_bubble(self, transfer: Transfer, recipient_label: str = "") -> None:
         wrap = QWidget()
+        wrap.setProperty("search_text", (transfer.file_name or "").lower())
         hl = QHBoxLayout(wrap)
         hl.setContentsMargins(0, 0, 0, 0)
         items = self._items_provider(transfer.transfer_id) if self._items_provider is not None else None
@@ -887,6 +961,15 @@ class ConversationView(QWidget):
                     self.send_files_requested.emit(self._device_id, [str(out_path)])
                     return True
         return False
+
+    def _on_paste_button_clicked(self) -> None:
+        if self._try_paste_media():
+            return
+        clip_text = (QApplication.clipboard().text() or "").strip()
+        if clip_text:
+            existing = self._input.text()
+            self._input.setText(f"{existing} {clip_text}".strip() if existing else clip_text)
+            self._input.setFocus()
 
     def keyPressEvent(self, event) -> None:
         if event.matches(QKeySequence.StandardKey.Paste) and self._try_paste_media():

@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from windows.app.config import APP_VERSION, AppConfig, request_windows_firewall_rules
-from windows.app.controller import format_bytes
+from windows.app.controller import format_bytes, format_speed
 from windows.app.i18n import LANGUAGES
 from windows.discovery.interfaces import get_storage_stats, list_active_interfaces, list_reachable_endpoints
 from windows.network.security import format_fingerprint_short
@@ -338,6 +338,25 @@ class SettingsView(QWidget):
 
         bl.addWidget(wan_card)
 
+        # Transfer Statistics card
+        stats_card = QFrame()
+        stats_card.setObjectName("Card")
+        stl = QVBoxLayout(stats_card)
+        stl.setContentsMargins(16, 14, 16, 14)
+        stl.setSpacing(6)
+        stats_title = QLabel("Transfer Statistics")
+        stats_title.setObjectName("SectionTitle")
+        stl.addWidget(stats_title)
+        self._stat_completed = QLabel("Completed transfers: 0")
+        self._stat_sent = QLabel("Total sent: 0 B")
+        self._stat_recv = QLabel("Total received: 0 B")
+        self._stat_avg = QLabel("Average speed: 0 B/s")
+        self._stat_peak = QLabel("Peak speed: 0 B/s")
+        for lbl in (self._stat_completed, self._stat_sent, self._stat_recv, self._stat_avg, self._stat_peak):
+            lbl.setObjectName("Secondary")
+            stl.addWidget(lbl)
+        bl.addWidget(stats_card)
+
         # Storage & About card
         about_card = QFrame()
         about_card.setObjectName("Card")
@@ -379,6 +398,13 @@ class SettingsView(QWidget):
                 avatar_path=avatar_path,
             )
         )
+
+    def set_transfer_stats(self, stats: dict[str, int | float]) -> None:
+        self._stat_completed.setText(f"Completed transfers: {int(stats.get('completed_count', 0))}")
+        self._stat_sent.setText(f"Total sent: {format_bytes(int(stats.get('total_sent_bytes', 0)))}")
+        self._stat_recv.setText(f"Total received: {format_bytes(int(stats.get('total_received_bytes', 0)))}")
+        self._stat_avg.setText(f"Average speed: {format_speed(float(stats.get('avg_speed_bps', 0.0)))}")
+        self._stat_peak.setText(f"Peak speed: {format_speed(float(stats.get('peak_speed_bps', 0.0)))}")
 
     def set_cover_path(self, cover_path) -> None:
         self._cover_path = cover_path

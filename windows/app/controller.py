@@ -260,6 +260,9 @@ class KoyShareController(QObject):
     def list_online_devices(self) -> list[Device]:
         return [d for d in self.repo.list_devices() if d.connection_status == "online"]
 
+    def get_transfer_stats(self) -> dict[str, int | float]:
+        return self.repo.get_transfer_stats()
+
     def get_device(self, device_id: str) -> Device | None:
         return self.repo.get_device(device_id)
 

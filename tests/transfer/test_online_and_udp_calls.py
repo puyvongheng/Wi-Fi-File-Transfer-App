@@ -112,6 +112,7 @@ async def test_udp_media_channel_audio_fragmented_video_and_probe() -> None:
     finally:
         ch_a.close()
         ch_b.close()
+        await asyncio.sleep(0.05)
 
 
 async def test_connect_remote_peer_and_online_udp_call(tmp_path: Path) -> None:
@@ -189,6 +190,9 @@ async def test_connect_remote_peer_and_online_udp_call(tmp_path: Path) -> None:
         await cm_a.active_session.end("test done")
         await asyncio.wait_for(call_task, timeout=5.0)
     finally:
+        if cm_b.active_session is not None:
+            await cm_b.active_session.end("cleanup")
+        await asyncio.sleep(0.08)
         await srv_b.stop()
         repo_a.close()
         repo_b.close()

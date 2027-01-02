@@ -168,6 +168,46 @@ def test_windows_ui_headless_smoke(tmp_path: Path) -> None:
         window.info_panel.set_ping_result(dev.id, True, "Pong • 1.2 ms (direct)")
         assert "1.2 ms" in window.info_panel._ping_status_lbl.text()
 
+        # Verify real Transfer Statistics dashboard card
+        completed_tr = Transfer(
+            transfer_id="ui-tr-done-1",
+            file_name="archive.zip",
+            file_size=10 * 1024 * 1024,
+            transferred_bytes=10 * 1024 * 1024,
+            progress=100.0,
+            speed=50 * 1024 * 1024,
+            eta_seconds=0.2,
+            direction="outgoing",
+            status="completed",
+            source_device=cfg.device_id,
+            destination_device=dev.id,
+        )
+        controller.repo.upsert_transfer(completed_tr)
+        stats = controller.get_transfer_stats()
+        assert stats["completed_count"] == 1
+        assert stats["total_sent_bytes"] == 10 * 1024 * 1024
+        assert stats["peak_speed_bps"] == 50 * 1024 * 1024
+        window.settings_view.set_transfer_stats(stats)
+        assert "1" in window.settings_view._stat_completed.text()
+        assert "10.0 MB" in window.settings_view._stat_sent.text()
+        assert "50.0 MB/s" in window.settings_view._stat_peak.text()
+
+        # Verify real-time in-chat search filter and Paste button
+        window.conversation_view.upsert_transfer_bubble(tr)
+        window.conversation_view.apply_search_filter("project")
+        assert "1 match" in window.conversation_view._search_count_lbl.text()
+        window.conversation_view.apply_search_filter("nonexistent-xyz")
+        assert "0 match" in window.conversation_view._search_count_lbl.text()
+        window.conversation_view.apply_search_filter("")
+        assert window.conversation_view._search_count_lbl.text() == ""
+
+        window.conversation_view._input.clear()
+        app.clipboard().setText("Hello from clipboard!")
+        window.conversation_view._on_paste_button_clicked()
+        assert window.conversation_view._input.text() == "Hello from clipboard!"
+        window.conversation_view._input.clear()
+        app.clipboard().clear()
+
         # Exercise all pages & theme toggle
         window._on_nav_selected("history")
         window._on_nav_selected("notifications")

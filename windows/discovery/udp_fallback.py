@@ -135,6 +135,7 @@ class UdpDiscoveryFallback:
         if self._transport is not None:
             self._transport.close()
             self._transport = None
+            await asyncio.sleep(0.05)
         self._known_peer_addrs.clear()
 
     async def send_probe(self) -> None:

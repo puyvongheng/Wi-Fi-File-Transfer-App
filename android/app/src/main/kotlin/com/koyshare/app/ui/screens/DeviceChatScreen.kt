@@ -1,6 +1,8 @@
 package com.koyshare.app.ui.screens
 
 import android.Manifest
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
@@ -16,6 +18,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.content.MediaType
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +45,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CallReceived
@@ -60,6 +71,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
@@ -142,6 +154,7 @@ private val WAVE_BARS = floatArrayOf(
     0.42f, 0.88f, 0.52f, 0.34f, 0.75f, 0.40f, 0.26f, 0.50f, 0.22f, 0.30f,
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DeviceChatScreen(
     device: DeviceEntity,
@@ -167,7 +180,34 @@ fun DeviceChatScreen(
     }
     val transfersMap = remember(transfers) { transfers.associateBy { it.transferId } }
     val listState = rememberLazyListState()
-    var text by remember { mutableStateOf("") }
+    val textFieldState = rememberTextFieldState()
+    val text = textFieldState.text.toString()
+    var hadComposerText by remember { mutableStateOf(false) }
+    LaunchedEffect(text) {
+        val hasText = text.isNotBlank()
+        if (hasText || hadComposerText) {
+            hadComposerText = hasText
+            viewModel.sendTyping(device, hasText)
+        }
+    }
+    val receiveContentListener = remember(device.id) {
+        ReceiveContentListener { transferableContent ->
+            if (!transferableContent.hasMediaType(MediaType.Image)) {
+                return@ReceiveContentListener transferableContent
+            }
+            val clipData = transferableContent.clipEntry.clipData
+            val copiedUris = mutableListOf<Uri>()
+            for (i in 0 until clipData.itemCount) {
+                val uri = clipData.getItemAt(i).uri ?: continue
+                MediaHelper.copyContentUriToCacheFile(context, uri)?.let { copiedUris.add(it) }
+            }
+            if (copiedUris.isNotEmpty()) {
+                viewModel.sendFilesToDevice(device, copiedUris, isFolder = false)
+                Toast.makeText(context, "Sending pasted image...", Toast.LENGTH_SHORT).show()
+            }
+            transferableContent.consume { item -> item.uri != null }
+        }
+    }
     var galleryRequest by remember { mutableStateOf<GalleryOpenRequest?>(null) }
     var browsingTransfer by remember { mutableStateOf<TransferEntity?>(null) }
     var browsingItems by remember { mutableStateOf<List<TransferItemEntity>>(emptyList()) }
@@ -177,6 +217,20 @@ fun DeviceChatScreen(
     var editMsgTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var editMsgInput by remember { mutableStateOf("") }
     var deleteTransferTarget by remember { mutableStateOf<TransferEntity?>(null) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredMessages = remember(messages, transfersMap, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            messages
+        } else {
+            messages.filter { msg ->
+                val tr = if (msg.messageType == "transfer") transfersMap[msg.transferId] else null
+                msg.body.contains(q, ignoreCase = true) ||
+                    (tr != null && tr.fileName.contains(q, ignoreCase = true))
+            }
+        }
+    }
     val clipboard = LocalClipboardManager.current
 
     LaunchedEffect(browsingTransfer) {
@@ -316,6 +370,16 @@ fun DeviceChatScreen(
                         }
                     }
 
+                    IconButton(onClick = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) searchQuery = ""
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search chat",
+                            tint = if (searchOpen) cs.primary else cs.onSurfaceVariant,
+                        )
+                    }
                     IconButton(onClick = { launchCall("audio") }, enabled = online) {
                         Icon(
                             imageVector = Icons.Default.Call,
@@ -375,6 +439,54 @@ fun DeviceChatScreen(
                 }
             }
 
+            // Real-time in-chat search bar
+            if (searchOpen) {
+                Surface(color = cs.surfaceContainerHigh) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (searchQuery.isEmpty()) {
+                                Text("Search messages & files...", color = cs.onSurfaceVariant, fontSize = 13.sp)
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                textStyle = TextStyle(color = cs.onSurface, fontSize = 13.sp),
+                                cursorBrush = SolidColor(cs.primary),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (searchQuery.isNotBlank()) {
+                            Text(
+                                "${filteredMessages.size}",
+                                color = cs.primary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (searchQuery.isNotEmpty()) {
+                                    searchQuery = ""
+                                } else {
+                                    searchOpen = false
+                                }
+                            },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Close search", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
             // Messages timeline
             LazyColumn(
                 state = listState,
@@ -384,7 +496,7 @@ fun DeviceChatScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(messages, key = { it.id }) { msg ->
+                items(filteredMessages, key = { it.id }) { msg ->
                     val isOut = msg.direction == "outgoing"
                     val tr = if (msg.messageType == "transfer") transfersMap[msg.transferId] else null
 
@@ -466,54 +578,66 @@ fun DeviceChatScreen(
                             }
 
                             if (mediaGalleryItems.isNotEmpty()) {
-                                TelegramMediaAlbumBubble(
-                                    transfer = tr,
-                                    mediaItems = mediaGalleryItems,
-                                    isOutgoing = isOut,
-                                    hasExtraFiles = tr.isFolder || tr.itemCount > mediaGalleryItems.size || mediaGalleryItems.size > 5,
-                                    onOpenMedia = { idx ->
-                                        galleryRequest = GalleryOpenRequest(mediaGalleryItems, idx)
-                                    },
-                                    onBrowseAll = { browsingTransfer = tr },
-                                    onRetry = { viewModel.retryTransfer(tr.transferId) },
-                                    onPause = { viewModel.pauseTransfer(tr.transferId) },
-                                    onResume = { viewModel.resumeTransfer(tr.transferId) },
-                                    onCancel = { viewModel.cancelTransfer(tr.transferId) },
-                                    onLongClick = { deleteTransferTarget = tr },
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = if (isOut) Arrangement.End else Arrangement.Start,
+                                ) {
+                                    TelegramMediaAlbumBubble(
+                                        transfer = tr,
+                                        mediaItems = mediaGalleryItems,
+                                        isOutgoing = isOut,
+                                        senderLabel = if (isOut) "↑ You" else "↓ ${device.deviceName}",
+                                        hasExtraFiles = tr.isFolder || tr.itemCount > mediaGalleryItems.size || mediaGalleryItems.size > 5,
+                                        onOpenMedia = { idx ->
+                                            galleryRequest = GalleryOpenRequest(mediaGalleryItems, idx)
+                                        },
+                                        onBrowseAll = { browsingTransfer = tr },
+                                        onRetry = { viewModel.retryTransfer(tr.transferId) },
+                                        onPause = { viewModel.pauseTransfer(tr.transferId) },
+                                        onResume = { viewModel.resumeTransfer(tr.transferId) },
+                                        onCancel = { viewModel.cancelTransfer(tr.transferId) },
+                                        onLongClick = { deleteTransferTarget = tr },
+                                    )
+                                }
                             } else {
-                                SlateFileTransferCard(
-                                    transfer = tr,
-                                    isOutgoing = isOut,
-                                    onOpen = {
-                                        when {
-                                            tr.isFolder || tr.itemCount > 1 -> browsingTransfer = tr
-                                            tr.localRootPath.isNotBlank() && MediaHelper.isMediaFile(tr.fileName) ->
-                                                galleryRequest = GalleryOpenRequest(
-                                                    listOf(
-                                                        MediaGalleryItem(
-                                                            tr.localRootPath,
-                                                            tr.fileName,
-                                                            MediaHelper.isVideoFile(tr.fileName),
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = if (isOut) Arrangement.End else Arrangement.Start,
+                                ) {
+                                    SlateFileTransferCard(
+                                        transfer = tr,
+                                        isOutgoing = isOut,
+                                        senderLabel = if (isOut) "↑ You" else "↓ ${device.deviceName}",
+                                        onOpen = {
+                                            when {
+                                                tr.isFolder || tr.itemCount > 1 -> browsingTransfer = tr
+                                                tr.localRootPath.isNotBlank() && MediaHelper.isMediaFile(tr.fileName) ->
+                                                    galleryRequest = GalleryOpenRequest(
+                                                        listOf(
+                                                            MediaGalleryItem(
+                                                                tr.localRootPath,
+                                                                tr.fileName,
+                                                                MediaHelper.isVideoFile(tr.fileName),
+                                                            ),
                                                         ),
-                                                    ),
-                                                    0,
-                                                )
-                                            tr.localRootPath.isNotBlank() ->
-                                                MediaHelper.openFileExternally(context, tr.localRootPath, tr.fileName)
-                                            else -> Toast.makeText(
-                                                context,
-                                                "Saved in ${viewModel.downloadLocation.value}",
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                        }
-                                    },
-                                    onRetry = { viewModel.retryTransfer(tr.transferId) },
-                                    onPause = { viewModel.pauseTransfer(tr.transferId) },
-                                    onResume = { viewModel.resumeTransfer(tr.transferId) },
-                                    onCancel = { viewModel.cancelTransfer(tr.transferId) },
-                                    onLongClick = { deleteTransferTarget = tr },
-                                )
+                                                        0,
+                                                    )
+                                                tr.localRootPath.isNotBlank() ->
+                                                    MediaHelper.openFileExternally(context, tr.localRootPath, tr.fileName)
+                                                else -> Toast.makeText(
+                                                    context,
+                                                    "Saved in ${viewModel.downloadLocation.value}",
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        },
+                                        onRetry = { viewModel.retryTransfer(tr.transferId) },
+                                        onPause = { viewModel.pauseTransfer(tr.transferId) },
+                                        onResume = { viewModel.resumeTransfer(tr.transferId) },
+                                        onCancel = { viewModel.cancelTransfer(tr.transferId) },
+                                        onLongClick = { deleteTransferTarget = tr },
+                                    )
+                                }
                             }
                         }
                         else -> {
@@ -571,27 +695,41 @@ fun DeviceChatScreen(
                                 )
                             }
                             BasicTextField(
-                                value = text,
-                                onValueChange = { next ->
-                                    text = next
-                                    viewModel.sendTyping(device, next.isNotBlank())
-                                },
+                                state = textFieldState,
+                                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
                                 textStyle = TextStyle(color = cs.onSurface, fontSize = 14.sp),
                                 cursorBrush = SolidColor(cs.primary),
-                                maxLines = 4,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .contentReceiver(receiveContentListener),
                             )
                         }
                         if (text.isEmpty() && !isRecordingVoice) {
                             IconButton(
                                 onClick = {
-                                    val clipText = clipboard.getText()?.text?.trim().orEmpty()
-                                    if (clipText.isNotEmpty()) {
-                                        text = clipText
-                                        viewModel.sendTyping(device, true)
-                                        Toast.makeText(context, "Pasted from clipboard", Toast.LENGTH_SHORT).show()
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    val clip = cm?.primaryClip
+                                    val copiedUris = mutableListOf<Uri>()
+                                    if (clip != null) {
+                                        for (i in 0 until clip.itemCount) {
+                                            val uri = clip.getItemAt(i).uri ?: continue
+                                            MediaHelper.copyContentUriToCacheFile(context, uri)?.let { copiedUris.add(it) }
+                                        }
+                                    }
+                                    if (copiedUris.isNotEmpty()) {
+                                        viewModel.sendFilesToDevice(device, copiedUris, isFolder = false)
+                                        Toast.makeText(context, "Sending pasted image...", Toast.LENGTH_SHORT).show()
                                     } else {
-                                        Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                                        val clipText = clip?.takeIf { it.itemCount > 0 }
+                                            ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+                                            ?.ifEmpty { null }
+                                            ?: clipboard.getText()?.text?.trim().orEmpty()
+                                        if (clipText.isNotEmpty()) {
+                                            textFieldState.setTextAndPlaceCursorAtEnd(clipText)
+                                            Toast.makeText(context, "Pasted from clipboard", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 },
                                 modifier = Modifier.size(34.dp),
@@ -628,7 +766,7 @@ fun DeviceChatScreen(
                             .clickable {
                                 if (text.isNotBlank()) {
                                     viewModel.sendText(device, text)
-                                    text = ""
+                                    textFieldState.clearText()
                                 } else {
                                     filePicker.launch(arrayOf("image/*", "video/*"))
                                 }
@@ -867,6 +1005,7 @@ private fun TelegramMediaAlbumBubble(
     transfer: TransferEntity,
     mediaItems: List<MediaGalleryItem>,
     isOutgoing: Boolean,
+    senderLabel: String = "",
     hasExtraFiles: Boolean,
     onOpenMedia: (Int) -> Unit,
     onBrowseAll: () -> Unit,
@@ -879,18 +1018,28 @@ private fun TelegramMediaAlbumBubble(
     val cs = MaterialTheme.colorScheme
     val count = mediaItems.size
     val gap = 2.dp
+    val bubbleShape = RoundedCornerShape(16.dp, 16.dp, if (isOutgoing) 4.dp else 16.dp, if (isOutgoing) 16.dp else 4.dp)
     Surface(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxWidth(0.82f)
             .combinedClickable(
                 onClick = { onOpenMedia(0) },
                 onLongClick = onLongClick,
             ),
-        shape = RoundedCornerShape(16.dp),
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        shape = bubbleShape,
+        color = if (isOutgoing) cs.primaryContainer.copy(alpha = 0.42f) else cs.surfaceContainer,
+        border = BorderStroke(1.dp, if (isOutgoing) cs.primary.copy(alpha = 0.45f) else cs.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (senderLabel.isNotBlank()) {
+                Text(
+                    text = senderLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isOutgoing) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1087,6 +1236,7 @@ private fun MediaMosaicTile(
 private fun SlateFileTransferCard(
     transfer: TransferEntity,
     isOutgoing: Boolean,
+    senderLabel: String = "",
     onOpen: () -> Unit,
     onRetry: () -> Unit,
     onPause: () -> Unit,
@@ -1109,21 +1259,31 @@ private fun SlateFileTransferCard(
     }
 
     val cs = MaterialTheme.colorScheme
+    val bubbleShape = RoundedCornerShape(16.dp, 16.dp, if (isOutgoing) 4.dp else 16.dp, if (isOutgoing) 16.dp else 4.dp)
     Surface(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxWidth(0.82f)
             .combinedClickable(
                 onClick = { if (canOpen) onOpen() },
                 onLongClick = onLongClick,
             ),
-        shape = RoundedCornerShape(16.dp),
-        color = cs.surfaceContainer,
-        border = BorderStroke(1.dp, cs.outlineVariant),
+        shape = bubbleShape,
+        color = if (isOutgoing) cs.primaryContainer.copy(alpha = 0.42f) else cs.surfaceContainer,
+        border = BorderStroke(1.dp, if (isOutgoing) cs.primary.copy(alpha = 0.45f) else cs.outlineVariant),
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            if (senderLabel.isNotBlank()) {
+                Text(
+                    text = senderLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isOutgoing) cs.primary else cs.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             // Left thumbnail or icon box
             if (thumb != null) {
                 Image(
@@ -1215,6 +1375,7 @@ private fun SlateFileTransferCard(
                     Text("Retry", color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
             }
+        }
         }
     }
 }

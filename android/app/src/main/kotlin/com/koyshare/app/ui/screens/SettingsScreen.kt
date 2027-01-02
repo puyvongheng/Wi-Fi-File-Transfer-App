@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ContentCopy
@@ -75,7 +76,9 @@ import com.koyshare.app.ui.theme.KoyOnline
 import com.koyshare.app.util.appStrings
 import com.koyshare.core.config.AppSettings
 import com.koyshare.core.config.AvatarStore
+import com.koyshare.core.model.FormatUtils
 import com.koyshare.core.security.PathSanitizer
+import com.koyshare.database.TransferEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -109,6 +112,7 @@ fun SettingsScreen(
     onPreferUdpChange: (Boolean) -> Unit = {},
     onConnectRemotePeer: (String, Int, (Boolean, String) -> Unit) -> Unit = { _, _, _ -> },
     onRemoveRemotePeer: (String, Int) -> Unit = { _, _ -> },
+    transfers: List<TransferEntity> = emptyList(),
 ) {
     val context = LocalContext.current
     val strings = appStrings()
@@ -615,6 +619,33 @@ fun SettingsScreen(
             }
         }
 
+        // Transfer Statistics Section
+        val completedTransfers = remember(transfers) { transfers.filter { it.status == "completed" } }
+        val sentBytes = remember(completedTransfers) {
+            completedTransfers.filter { it.direction == "outgoing" }.sumOf { it.fileSize }
+        }
+        val recvBytes = remember(completedTransfers) {
+            completedTransfers.filter { it.direction == "incoming" }.sumOf { it.fileSize }
+        }
+        val avgSpeed = remember(completedTransfers) {
+            val valid = completedTransfers.map { it.speed }.filter { it > 0.0 }
+            if (valid.isNotEmpty()) valid.average() else 0.0
+        }
+        val peakSpeed = remember(completedTransfers) {
+            completedTransfers.maxOfOrNull { it.speed } ?: 0.0
+        }
+        ModernSettingsSection(title = "Transfer Statistics", icon = Icons.Default.BarChart, tint = KoyOnline) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatMiniTile("Completed", "${completedTransfers.size}", Modifier.weight(1f))
+                StatMiniTile("Total Sent", FormatUtils.formatBytes(sentBytes), Modifier.weight(1f))
+                StatMiniTile("Received", FormatUtils.formatBytes(recvBytes), Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatMiniTile("Avg Speed", FormatUtils.formatSpeed(avgSpeed), Modifier.weight(1f))
+                StatMiniTile("Peak Speed", FormatUtils.formatSpeed(peakSpeed), Modifier.weight(1f))
+            }
+        }
+
         // About Section
         ModernSettingsSection(title = "About KOY SHARE", icon = Icons.Default.Info, tint = Color(0xFF94A3B8)) {
             Text("KOY SHARE v1.0.0", fontWeight = FontWeight.Bold)
@@ -627,6 +658,31 @@ fun SettingsScreen(
             )
         }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun StatMiniTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
     }
 }
 

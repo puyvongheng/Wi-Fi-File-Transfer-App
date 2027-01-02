@@ -420,6 +420,7 @@ class MainActivity : ComponentActivity() {
                                     onPreferUdpChange = vm::updatePreferUdpMedia,
                                     onConnectRemotePeer = vm::connectRemotePeer,
                                     onRemoveRemotePeer = vm::removeRemotePeer,
+                                    transfers = transfers,
                                 )
                             }
                         }

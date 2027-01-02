@@ -177,6 +177,7 @@ class MainWindow(QMainWindow):
             w.installEventFilter(self)
 
         self._apply_theme(controller.config.theme)
+        self.settings_view.set_transfer_stats(self.controller.get_transfer_stats())
         self._setup_tray(logo_pm)
         self._wire_signals()
         self._refresh_devices()
@@ -333,6 +334,7 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentIndex(2)
             self.info_panel.setVisible(False)
         elif page == "settings":
+            self.settings_view.set_transfer_stats(self.controller.get_transfer_stats())
             self.stack.setCurrentIndex(3)
             self.info_panel.setVisible(False)
 

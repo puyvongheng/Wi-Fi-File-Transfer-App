@@ -545,6 +545,36 @@ class DatabaseRepository:
                 self._conn.execute("DELETE FROM transfers")
             self._conn.commit()
 
+    def get_transfer_stats(self) -> dict[str, int | float]:
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS completed_count,
+                    COALESCE(SUM(CASE WHEN direction = 'outgoing' THEN file_size ELSE 0 END), 0) AS total_sent_bytes,
+                    COALESCE(SUM(CASE WHEN direction = 'incoming' THEN file_size ELSE 0 END), 0) AS total_received_bytes,
+                    COALESCE(AVG(CASE WHEN speed > 0 THEN speed END), 0.0) AS avg_speed_bps,
+                    COALESCE(MAX(speed), 0.0) AS peak_speed_bps
+                FROM transfers
+                WHERE status = 'completed'
+                """
+            ).fetchone()
+            if row is None:
+                return {
+                    "completed_count": 0,
+                    "total_sent_bytes": 0,
+                    "total_received_bytes": 0,
+                    "avg_speed_bps": 0.0,
+                    "peak_speed_bps": 0.0,
+                }
+            return {
+                "completed_count": int(row["completed_count"] or 0),
+                "total_sent_bytes": int(row["total_sent_bytes"] or 0),
+                "total_received_bytes": int(row["total_received_bytes"] or 0),
+                "avg_speed_bps": float(row["avg_speed_bps"] or 0.0),
+                "peak_speed_bps": float(row["peak_speed_bps"] or 0.0),
+            }
+
     def upsert_transfer_items(self, items: list[TransferItem]) -> None:
         with self._lock:
             self._conn.executemany(

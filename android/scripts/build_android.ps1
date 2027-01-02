@@ -33,25 +33,38 @@ try {
     $DebugApkDst = Join-Path $DistDir "KOY-SHARE-debug.apk"
     Copy-Item $DebugApkSrc $DebugApkDst -Force
 
-    Write-Host "=== 2. Preparing release signing keystore (never committed) ==="
+    Write-Host "=== 2. Preparing persistent release signing keystore (never committed) ==="
     if (-not $env:KOY_KEYSTORE_PATH) {
+        $KeystoreProps = Join-Path $AndroidRoot "keystore.properties"
         $LocalKeystore = Join-Path $AndroidRoot "local-release.keystore"
-        $env:KOY_KEYSTORE_PATH = $LocalKeystore
-        $env:KOY_KEY_ALIAS = "koyshare"
-        $ephemeralPass = [Guid]::NewGuid().ToString("N")
-        $env:KOY_KEYSTORE_PASS = $ephemeralPass
-        $env:KOY_KEY_PASS = $ephemeralPass
-        if (Test-Path $LocalKeystore) {
-            Remove-Item $LocalKeystore -Force
+        if ((Test-Path $KeystoreProps) -and (Test-Path $LocalKeystore)) {
+            Write-Host "Reusing persistent local release keystore (in-place APK updates enabled)"
+        } else {
+            $env:KOY_KEYSTORE_PATH = $LocalKeystore
+            $env:KOY_KEY_ALIAS = "koyshare"
+            $ephemeralPass = [Guid]::NewGuid().ToString("N")
+            $env:KOY_KEYSTORE_PASS = $ephemeralPass
+            $env:KOY_KEY_PASS = $ephemeralPass
+            if (Test-Path $LocalKeystore) {
+                Remove-Item $LocalKeystore -Force
+            }
+            & "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -v `
+                -keystore $LocalKeystore `
+                -alias $env:KOY_KEY_ALIAS `
+                -keyalg RSA -keysize 2048 -validity 10000 `
+                -storepass $env:KOY_KEYSTORE_PASS `
+                -keypass $env:KOY_KEY_PASS `
+                -dname "CN=KOY SHARE, O=KOY SHARE, C=US"
+            if ($LASTEXITCODE -ne 0) { throw "keytool failed!" }
+            $storeFileEscaped = $LocalKeystore.Replace("\", "/")
+            @(
+                "storeFile=$storeFileEscaped"
+                "storePassword=$ephemeralPass"
+                "keyAlias=koyshare"
+                "keyPassword=$ephemeralPass"
+            ) | Set-Content -Path $KeystoreProps -Encoding UTF8
+            Write-Host "Saved persistent keystore credentials to android/keystore.properties (gitignored)"
         }
-        & "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -v `
-            -keystore $LocalKeystore `
-            -alias $env:KOY_KEY_ALIAS `
-            -keyalg RSA -keysize 2048 -validity 10000 `
-            -storepass $env:KOY_KEYSTORE_PASS `
-            -keypass $env:KOY_KEY_PASS `
-            -dname "CN=KOY SHARE, O=KOY SHARE, C=US"
-        if ($LASTEXITCODE -ne 0) { throw "keytool failed!" }
     }
 
     Write-Host "=== 3. Building signed release APK ==="
