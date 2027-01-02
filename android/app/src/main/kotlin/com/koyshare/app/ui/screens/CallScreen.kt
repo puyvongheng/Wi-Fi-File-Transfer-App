@@ -18,13 +18,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ScreenShare
+import androidx.compose.material.icons.automirrored.filled.StopScreenShare
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.ScreenShare
-import androidx.compose.material.icons.filled.StopScreenShare
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.DropdownMenu
@@ -249,7 +249,7 @@ fun CallOverlayScreen(
                         size = 48.dp,
                     )
                     CallCircleButton(
-                        icon = if (state.videoSource == "screen") Icons.Default.StopScreenShare else Icons.Default.ScreenShare,
+                        icon = if (state.videoSource == "screen") Icons.AutoMirrored.Filled.StopScreenShare else Icons.AutoMirrored.Filled.ScreenShare,
                         desc = "Screen Share",
                         bg = if (state.videoSource == "screen") Color(0xFF3390EC) else Color(0xFF283546),
                         onClick = onToggleScreenShare,

@@ -1,7 +1,6 @@
 package com.koyshare.app.ui.screens
 
 import android.Manifest
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -48,7 +47,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CallReceived
@@ -60,13 +58,13 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
@@ -88,6 +86,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -95,10 +94,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,12 +150,17 @@ import com.koyshare.database.MessageEntity
 import com.koyshare.database.TransferEntity
 import com.koyshare.database.TransferItemEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+
+private val dateDividerFormatTl = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("MMM d, yyyy", Locale.US)
+}
 
 private fun formatDateDivider(tsMs: Long): String {
     if (tsMs <= 0L) return ""
@@ -167,7 +173,7 @@ private fun formatDateDivider(tsMs: Long): String {
     val isYesterday = yestCal.get(Calendar.YEAR) == msgCal.get(Calendar.YEAR) &&
         yestCal.get(Calendar.DAY_OF_YEAR) == msgCal.get(Calendar.DAY_OF_YEAR)
     if (isYesterday) return "Yesterday"
-    return SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(tsMs))
+    return dateDividerFormatTl.get()?.format(Date(tsMs)).orEmpty()
 }
 
 private data class GalleryOpenRequest(val items: List<MediaGalleryItem>, val initialIndex: Int)
@@ -273,9 +279,32 @@ fun DeviceChatScreen(
         if (uri != null) viewModel.sendFilesToDevice(device, listOf(uri), isFolder = true)
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+    val coroutineScope = rememberCoroutineScope()
+    val isNearBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount <= 1 || lastVisible >= info.totalItemsCount - 2
+        }
+    }
+    val lastMsg = filteredMessages.lastOrNull()
+    val lastTransferStatus = if (lastMsg?.messageType == "transfer") {
+        transfersMap[lastMsg.transferId]?.status
+    } else {
+        null
+    }
+
+    LaunchedEffect(device.id, filteredMessages.isNotEmpty()) {
+        if (searchQuery.isBlank() && filteredMessages.isNotEmpty()) {
+            listState.scrollToItem(filteredMessages.lastIndex, Int.MAX_VALUE / 2)
+        }
+    }
+
+    LaunchedEffect(filteredMessages.size, lastMsg?.id, lastTransferStatus) {
+        if (searchQuery.isBlank() && filteredMessages.isNotEmpty()) {
+            if (lastMsg?.direction == "outgoing" || isNearBottom) {
+                listState.animateScrollToItem(filteredMessages.lastIndex, Int.MAX_VALUE / 2)
+            }
         }
     }
 
@@ -545,14 +574,17 @@ fun DeviceChatScreen(
             }
 
             // Messages timeline
-            LazyColumn(
-                state = listState,
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                 itemsIndexed(filteredMessages, key = { _, it -> it.id }) { index, msg ->
                     val dateLabel = formatDateDivider(msg.createdAt)
                     val prevDateLabel = if (index > 0) formatDateDivider(filteredMessages[index - 1].createdAt) else ""
@@ -676,6 +708,7 @@ fun DeviceChatScreen(
                                         onPause = { viewModel.pauseTransfer(tr.transferId) },
                                         onResume = { viewModel.resumeTransfer(tr.transferId) },
                                         onCancel = { viewModel.cancelTransfer(tr.transferId) },
+                                        onDelete = { viewModel.deleteTransfer(tr.transferId) },
                                         onLongClick = { deleteTransferTarget = tr },
                                     )
                                 }
@@ -715,6 +748,7 @@ fun DeviceChatScreen(
                                         onPause = { viewModel.pauseTransfer(tr.transferId) },
                                         onResume = { viewModel.resumeTransfer(tr.transferId) },
                                         onCancel = { viewModel.cancelTransfer(tr.transferId) },
+                                        onDelete = { viewModel.deleteTransfer(tr.transferId) },
                                         onLongClick = { deleteTransferTarget = tr },
                                     )
                                 }
@@ -736,22 +770,40 @@ fun DeviceChatScreen(
                         }
                     }
                 }
+                }
+                if (!isNearBottom && filteredMessages.isNotEmpty()) {
+                    SmallFloatingActionButton(
+                        onClick = {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(filteredMessages.lastIndex, Int.MAX_VALUE / 2)
+                            }
+                        },
+                        shape = CircleShape,
+                        containerColor = cs.surfaceContainerHigh,
+                        contentColor = cs.onSurface,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Jump to latest",
+                        )
+                    }
+                }
             }
 
-            // Bottom composer bar matching Reference Image 1
+            // Minimal Telegram-style composer: Paperclip | Text Input | Voice / Send
             Surface(color = cs.surfaceContainerLow) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    IconButton(onClick = { showAttachmentSheet = true }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Default.AttachFile, contentDescription = "Attach File", tint = cs.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = "Send Folder", tint = cs.onSurfaceVariant)
+                    IconButton(onClick = { showAttachmentSheet = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.AttachFile, contentDescription = "Attach", tint = cs.onSurfaceVariant)
                     }
 
                     Row(
@@ -760,80 +812,28 @@ fun DeviceChatScreen(
                             .clip(RoundedCornerShape(24.dp))
                             .background(cs.surfaceContainerHigh)
                             .border(1.dp, cs.outlineVariant, RoundedCornerShape(24.dp))
-                            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            modifier = Modifier.weight(1f).padding(vertical = 7.dp),
+                            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             if (text.isEmpty()) {
                                 Text(
                                     if (isRecordingVoice) "Recording voice..." else "Message...",
                                     color = if (isRecordingVoice) KoyDanger else cs.onSurfaceVariant,
-                                    fontSize = 14.sp,
+                                    fontSize = 15.sp,
                                 )
                             }
                             BasicTextField(
                                 state = textFieldState,
                                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
-                                textStyle = TextStyle(color = cs.onSurface, fontSize = 14.sp),
+                                textStyle = TextStyle(color = cs.onSurface, fontSize = 15.sp),
                                 cursorBrush = SolidColor(cs.primary),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .contentReceiver(receiveContentListener),
-                            )
-                        }
-                        if (text.isEmpty() && !isRecordingVoice) {
-                            IconButton(
-                                onClick = {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    val clip = cm?.primaryClip
-                                    val copiedUris = mutableListOf<Uri>()
-                                    if (clip != null) {
-                                        for (i in 0 until clip.itemCount) {
-                                            val uri = clip.getItemAt(i).uri ?: continue
-                                            MediaHelper.copyContentUriToCacheFile(context, uri)?.let { copiedUris.add(it) }
-                                        }
-                                    }
-                                    if (copiedUris.isNotEmpty()) {
-                                        viewModel.sendFilesToDevice(device, copiedUris, isFolder = false)
-                                        Toast.makeText(context, "Sending pasted image...", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        val clipText = clip?.takeIf { it.itemCount > 0 }
-                                            ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
-                                            ?.ifEmpty { null }
-                                            ?: clipboard.getText()?.text?.trim().orEmpty()
-                                        if (clipText.isNotEmpty()) {
-                                            textFieldState.setTextAndPlaceCursorAtEnd(clipText)
-                                            Toast.makeText(context, "Pasted from clipboard", Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ContentPaste,
-                                    contentDescription = "Paste from clipboard",
-                                    tint = cs.onSurfaceVariant,
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = {
-                                if (isRecordingVoice) viewModel.stopAndSendVoiceToDevice(device)
-                                else voicePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            },
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (isRecordingVoice) Icons.Default.Stop else Icons.Default.Mic,
-                                contentDescription = if (isRecordingVoice) "Stop & Send Voice" else "Voice Note",
-                                tint = if (isRecordingVoice) KoyDanger else cs.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
@@ -842,22 +842,32 @@ fun DeviceChatScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(KoyBlue)
+                            .background(if (isRecordingVoice && text.isBlank()) KoyDanger else KoyBlue)
                             .clickable {
-                                if (text.isNotBlank()) {
-                                    viewModel.sendText(device, text)
-                                    textFieldState.clearText()
-                                } else {
-                                    showAttachmentSheet = true
+                                when {
+                                    text.isNotBlank() -> {
+                                        viewModel.sendText(device, text)
+                                        textFieldState.clearText()
+                                    }
+                                    isRecordingVoice -> viewModel.stopAndSendVoiceToDevice(device)
+                                    else -> voicePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
                             },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = if (text.isNotBlank()) Icons.AutoMirrored.Filled.Send else Icons.Default.Image,
-                            contentDescription = "Send",
+                            imageVector = when {
+                                text.isNotBlank() -> Icons.AutoMirrored.Filled.Send
+                                isRecordingVoice -> Icons.Default.Stop
+                                else -> Icons.Default.Mic
+                            },
+                            contentDescription = when {
+                                text.isNotBlank() -> "Send"
+                                isRecordingVoice -> "Stop & Send Voice"
+                                else -> "Voice Note"
+                            },
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(21.dp),
                         )
                     }
                 }
@@ -1037,6 +1047,8 @@ fun DeviceChatScreen(
         AttachmentBottomSheet(
             onDismiss = { showAttachmentSheet = false },
             onSendUris = { uris -> viewModel.sendFilesToDevice(device, uris, isFolder = false) },
+            onSendFolderUri = { uri -> viewModel.sendFilesToDevice(device, listOf(uri), isFolder = true) },
+            onSendText = { body -> viewModel.sendText(device, body) },
             onPickFiles = { filePicker.launch(arrayOf("*/*")) },
             onPickFolder = { folderPicker.launch(null) },
             onPickAudio = { filePicker.launch(arrayOf("audio/*")) },
@@ -1104,6 +1116,7 @@ private fun TelegramMediaAlbumBubble(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
+    onDelete: () -> Unit = {},
     onLongClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1235,9 +1248,15 @@ private fun TelegramMediaAlbumBubble(
                     }
                     TransferControlPill("Stop", Icons.Default.Stop, KoyFailedBg, KoyFailedText, onCancel)
                 }
-            } else if (transfer.status in listOf("failed", "rejected", "cancelled") && isOutgoing) {
-                Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                    TransferControlPill("Resume / Retry", Icons.Default.PlayArrow, cs.primary, Color.White, onRetry)
+            } else if (transfer.status in listOf("failed", "rejected", "cancelled")) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isOutgoing) {
+                        TransferControlPill("Resume / Retry", Icons.Default.PlayArrow, cs.primary, Color.White, onRetry)
+                    }
+                    TransferControlPill("Delete", Icons.Default.Delete, KoyFailedBg, KoyFailedText, onDelete)
                 }
             }
         }
@@ -1325,6 +1344,7 @@ private fun SlateFileTransferCard(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
+    onDelete: () -> Unit = {},
     onLongClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -1425,6 +1445,13 @@ private fun SlateFileTransferCard(
                             Spacer(Modifier.height(3.dp))
                             Text(transfer.errorMessage, color = KoyFailedText.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 2)
                         }
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (isOutgoing) {
+                                TransferControlPill("Retry", Icons.Default.PlayArrow, cs.primary, Color.White, onRetry)
+                            }
+                            TransferControlPill("Delete", Icons.Default.Delete, KoyFailedBg, KoyFailedText, onDelete)
+                        }
                     }
                     else -> {
                         LinearProgressIndicator(
@@ -1444,11 +1471,6 @@ private fun SlateFileTransferCard(
                         }
                     }
                 }
-            }
-
-            if (transfer.status in listOf("failed", "rejected", "cancelled") && isOutgoing) {
-                Spacer(Modifier.width(8.dp))
-                TransferControlPill("Resume / Retry", Icons.Default.PlayArrow, cs.primary, Color.White, onRetry)
             }
         }
         }

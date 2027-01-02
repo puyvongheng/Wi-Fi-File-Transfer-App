@@ -98,6 +98,7 @@ fun FilesScreen(
     onResume: (String) -> Unit = {},
     onCancel: (String) -> Unit = {},
     onRetry: (String) -> Unit = {},
+    onDeleteTransfer: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val strings = appStrings()
@@ -113,7 +114,9 @@ fun FilesScreen(
         value = MediaHelper.scanStoredKoyShareFiles(context, downloadTreeUri)
     }
     val activeTransfers = remember(transfers) {
-        transfers.filter { it.status in setOf("queued", "connecting", "awaiting_approval", "transferring", "paused", "failed") }
+        transfers.filter {
+            it.status in setOf("queued", "connecting", "awaiting_approval", "transferring", "paused", "failed", "cancelled", "rejected")
+        }
     }
 
     // Group received files by transfer so received folders/albums stay as ONE folder card
@@ -365,14 +368,33 @@ fun FilesScreen(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (activeTransfers.isNotEmpty()) {
+                    val failedItems = activeTransfers.filter { it.status in setOf("failed", "cancelled", "rejected") }
                     item(key = "hdr_active_transfers") {
-                        Text(
-                            strings.activeTransfers,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = KoyBlue,
-                            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                strings.activeTransfers,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = KoyBlue,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (failedItems.isNotEmpty()) {
+                                TextButton(
+                                    onClick = { failedItems.forEach { onDeleteTransfer(it.transferId) } },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                ) {
+                                    Text(
+                                        "Clear Failed (${failedItems.size})",
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
                     }
                     items(activeTransfers, key = { "active:${it.transferId}" }) { tr ->
                         Card(
@@ -391,7 +413,7 @@ fun FilesScreen(
                                     Text(
                                         tr.status.uppercase(),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (tr.status == "failed") MaterialTheme.colorScheme.error else KoyBlue,
+                                        color = if (tr.status in setOf("failed", "cancelled", "rejected")) MaterialTheme.colorScheme.error else KoyBlue,
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
@@ -412,8 +434,13 @@ fun FilesScreen(
                                         TextButton(onClick = { onPause(tr.transferId) }) { Text("Pause") }
                                     } else if (tr.status == "paused") {
                                         TextButton(onClick = { onResume(tr.transferId) }) { Text("Resume") }
-                                    } else if (tr.status in listOf("failed", "cancelled") && tr.direction == "outgoing") {
-                                        TextButton(onClick = { onRetry(tr.transferId) }) { Text("Resume / Retry") }
+                                    } else if (tr.status in listOf("failed", "cancelled", "rejected")) {
+                                        if (tr.direction == "outgoing") {
+                                            TextButton(onClick = { onRetry(tr.transferId) }) { Text("Retry") }
+                                        }
+                                        TextButton(onClick = { onDeleteTransfer(tr.transferId) }) {
+                                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                                        }
                                     }
                                     if (tr.status !in listOf("failed", "cancelled", "completed", "rejected")) {
                                         TextButton(onClick = { onCancel(tr.transferId) }) {

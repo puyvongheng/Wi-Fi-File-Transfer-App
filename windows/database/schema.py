@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS messages (
 
 CREATE INDEX IF NOT EXISTS idx_messages_conv_time
     ON messages(conversation_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_messages_device_time
+    ON messages(device_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS transfers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,6 +83,8 @@ CREATE TABLE IF NOT EXISTS transfers (
 CREATE INDEX IF NOT EXISTS idx_transfers_status ON transfers(status);
 CREATE INDEX IF NOT EXISTS idx_transfers_group ON transfers(group_id);
 CREATE INDEX IF NOT EXISTS idx_transfers_created ON transfers(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transfers_src_time ON transfers(source_device, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_transfers_dst_time ON transfers(destination_device, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS transfer_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,6 +130,12 @@ def apply_migrations(conn: sqlite3.Connection) -> None:
     """Create tables and stamp schema version idempotently."""
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA temp_store=MEMORY;")
+    conn.execute("PRAGMA cache_size=-16000;")
+    try:
+        conn.execute("PRAGMA mmap_size=67108864;")
+    except sqlite3.DatabaseError:
+        pass
     conn.execute("PRAGMA foreign_keys=ON;")
     conn.executescript(TABLES_SQL)
     cols = {r[1] for r in conn.execute("PRAGMA table_info(messages)").fetchall()}

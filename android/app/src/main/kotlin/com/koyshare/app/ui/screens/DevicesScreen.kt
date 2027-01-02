@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NetworkPing
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
@@ -58,6 +60,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,9 +90,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -164,6 +170,7 @@ fun DevicesScreen(
     val onlineCount = devices.count { it.connectionStatus == "online" }
 
     var selectMode by remember { mutableStateOf(false) }
+    var navMenuExpanded by remember { mutableStateOf(false) }
     val selectedIds = remember { mutableStateListOf<String>() }
     var actionDevice by remember { mutableStateOf<DeviceEntity?>(null) }
     var profileDeviceId by remember { mutableStateOf<String?>(null) }
@@ -225,45 +232,118 @@ fun DevicesScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (selfAvatarBmp != null) {
                     Image(
                         bitmap = selfAvatarBmp!!.asImageBitmap(),
                         contentDescription = "My Profile",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(38.dp).clip(CircleShape),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("KOY SHARE", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                    Text(
-                        if (isScanning) strings.scanningLan
-                        else if (scanStatus.isNotBlank()) scanStatus
-                        else "$onlineCount ${strings.onlineOnLan}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isScanning) KoyBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.size(36.dp).clip(CircleShape),
                     )
                 }
-                IconButton(onClick = { showConnectOnlineDialog = true }) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = "Add Contact by IP", tint = KoyBlue)
-                }
-                IconButton(onClick = { selectMode = true }) {
-                    Icon(Icons.Default.SelectAll, contentDescription = "Select Devices")
-                }
-                IconButton(onClick = onCreateGroupClick) {
-                    Icon(Icons.Default.GroupAdd, contentDescription = "Create Group")
-                }
-                IconButton(
-                    enabled = !isScanning,
-                    onClick = onScanMissing,
+                Surface(
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    if (isScanning) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = KoyBlue)
-                    } else {
-                        Icon(Icons.Default.Refresh, contentDescription = "Scan for Missing Devices", tint = KoyBlue)
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = if (isScanning) strings.scanningLan else strings.searchDevices,
+                                    color = if (isScanning) KoyBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchChange,
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 14.sp,
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onSearchChange("") },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Box {
+                    IconButton(onClick = { navMenuExpanded = true }) {
+                        if (isScanning) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = KoyBlue)
+                        } else {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = navMenuExpanded,
+                        onDismissRequest = { navMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(if (isScanning) strings.scanningLan else "Scan / Refresh") },
+                            leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null, tint = KoyBlue) },
+                            enabled = !isScanning,
+                            onClick = {
+                                navMenuExpanded = false
+                                onScanMissing()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(strings.addContactByIp) },
+                            leadingIcon = { Icon(Icons.Default.PersonAdd, contentDescription = null, tint = KoyBlue) },
+                            onClick = {
+                                navMenuExpanded = false
+                                showConnectOnlineDialog = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Create Group") },
+                            leadingIcon = { Icon(Icons.Default.GroupAdd, contentDescription = null) },
+                            onClick = {
+                                navMenuExpanded = false
+                                onCreateGroupClick()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Select Devices") },
+                            leadingIcon = { Icon(Icons.Default.SelectAll, contentDescription = null) },
+                            onClick = {
+                                navMenuExpanded = false
+                                selectMode = true
+                            },
+                        )
                     }
                 }
             }
@@ -330,18 +410,6 @@ fun DevicesScreen(
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(strings.searchDevices) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-        )
 
         Spacer(Modifier.height(10.dp))
 

@@ -264,6 +264,7 @@ class ConversationView(QWidget):
         self._device_id: str = ALL_DEVICES_ID
         self._compact_mode: bool = False
         self._is_dark: bool = True
+        self._stick_to_bottom: bool = True
         self._current_online: bool = False
         self._bubbles: dict[str, TransferBubbleWidget] = {}
         self._msg_status_labels: dict[str, QLabel] = {}
@@ -403,6 +404,9 @@ class ConversationView(QWidget):
         self._msg_layout.setSpacing(10)
         self._msg_layout.addStretch()
         self._scroll.setWidget(self._msg_container)
+        sb = self._scroll.verticalScrollBar()
+        sb.rangeChanged.connect(self._on_scroll_range_changed)
+        sb.valueChanged.connect(self._on_scroll_value_changed)
         for w in (
             self._profile_btn,
             self._avatar,
@@ -453,6 +457,15 @@ class ConversationView(QWidget):
         self._btn_send.clicked.connect(self._send_text)
         cl.addWidget(self._btn_send)
         root.addWidget(composer)
+
+        # Floating circular jump-to-bottom button (shown when scrolled up)
+        self._btn_jump_bottom = QPushButton("↓", self)
+        self._btn_jump_bottom.setObjectName("PrimaryButton")
+        self._btn_jump_bottom.setFixedSize(38, 38)
+        self._btn_jump_bottom.setStyleSheet("padding: 0; font-size: 17px; font-weight: 700; border-radius: 19px;")
+        self._btn_jump_bottom.setToolTip("Jump to latest message")
+        self._btn_jump_bottom.setVisible(False)
+        self._btn_jump_bottom.clicked.connect(lambda: self._scroll_to_bottom(force=True))
 
         # Floating full-pane Telegram-style drag-and-drop overlay
         self._drop_overlay = _DropOverlayWidget(self)
@@ -721,7 +734,7 @@ class ConversationView(QWidget):
                     last_date = d_label
                 self._insert_transfer_bubble(tr)
 
-        self._scroll_to_bottom()
+        self._scroll_to_bottom(force=True)
 
     def render_group_history(
         self,
@@ -788,7 +801,7 @@ class ConversationView(QWidget):
                 else:
                     dest_name = device_names.get(obj.destination_device, obj.destination_device[:8])
                     self._insert_transfer_bubble(obj, recipient_label=f"To: {dest_name}")
-        self._scroll_to_bottom()
+        self._scroll_to_bottom(force=True)
 
     def set_items_provider(self, provider) -> None:
         self._items_provider = provider
@@ -798,9 +811,11 @@ class ConversationView(QWidget):
         existing = self._bubbles.get(transfer.transfer_id)
         if existing is not None:
             existing.update_transfer(transfer, items=items)
+            if self._stick_to_bottom:
+                self._scroll_to_bottom(force=False)
             return
         self._insert_transfer_bubble(transfer, recipient_label=recipient_label)
-        self._scroll_to_bottom()
+        self._scroll_to_bottom(force=(transfer.direction == "outgoing"))
 
     def update_audio_playback(self, path: str, playing: bool, pos_ms: int, dur_ms: int) -> None:
         for bubble in self._bubbles.values():
@@ -849,7 +864,7 @@ class ConversationView(QWidget):
             self._insert_call_pill(msg)
         else:
             self._insert_text_bubble(msg)
-        self._scroll_to_bottom()
+        self._scroll_to_bottom(force=(msg.direction == "outgoing"))
 
     def _insert_date_divider(self, label: str) -> None:
         wrap = QWidget()
@@ -964,10 +979,33 @@ class ConversationView(QWidget):
             hl.addStretch()
         self._msg_layout.insertWidget(self._msg_layout.count() - 1, wrap)
 
-    def _scroll_to_bottom(self) -> None:
+    def _on_scroll_range_changed(self, _min_val: int, max_val: int) -> None:
+        if self._stick_to_bottom:
+            self._scroll.verticalScrollBar().setValue(max_val)
+
+    def _on_scroll_value_changed(self, value: int) -> None:
+        sb = self._scroll.verticalScrollBar()
+        at_bottom = (sb.maximum() - value) <= 80
+        self._stick_to_bottom = at_bottom
+        btn = getattr(self, "_btn_jump_bottom", None)
+        if btn is not None:
+            btn.setVisible((not at_bottom) and sb.maximum() > 0)
+
+    def _scroll_to_bottom(self, force: bool = True) -> None:
+        if force:
+            self._stick_to_bottom = True
+            btn = getattr(self, "_btn_jump_bottom", None)
+            if btn is not None:
+                btn.setVisible(False)
+        if not self._stick_to_bottom:
+            return
+        sb = self._scroll.verticalScrollBar()
+        sb.setValue(sb.maximum())
         QTimer.singleShot(
-            10,
-            lambda: self._scroll.verticalScrollBar().setValue(self._scroll.verticalScrollBar().maximum()),
+            0,
+            lambda: self._scroll.verticalScrollBar().setValue(self._scroll.verticalScrollBar().maximum())
+            if self._stick_to_bottom
+            else None,
         )
 
     def _pick_files(self) -> None:
@@ -1016,9 +1054,14 @@ class ConversationView(QWidget):
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
+        btn = getattr(self, "_btn_jump_bottom", None)
+        if btn is not None:
+            btn.move(max(12, self.width() - 56), max(76, self.height() - 64 - 52))
+            btn.raise_()
         overlay = getattr(self, "_drop_overlay", None)
         if overlay is not None:
             overlay.setGeometry(self.rect())
+            overlay.raise_()
 
     def _describe_drop(self, mime_data) -> tuple[str, str, str]:
         paths = self.extract_drop_paths(mime_data)

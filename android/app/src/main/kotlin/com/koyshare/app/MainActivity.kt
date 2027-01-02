@@ -391,6 +391,7 @@ class MainActivity : ComponentActivity() {
                                     onResume = vm::resumeTransfer,
                                     onCancel = vm::cancelTransfer,
                                     onRetry = vm::retryTransfer,
+                                    onDeleteTransfer = vm::deleteTransfer,
                                 )
                                 2 -> SettingsScreen(
                                     settings = vm.settings,

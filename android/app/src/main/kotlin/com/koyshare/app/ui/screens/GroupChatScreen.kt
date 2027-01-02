@@ -53,9 +53,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
@@ -68,17 +67,20 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +121,7 @@ import com.koyshare.database.GroupMessageEntity
 import com.koyshare.database.KoyShareRepository
 import com.koyshare.database.TransferEntity
 import com.koyshare.database.TransferItemEntity
+import kotlinx.coroutines.launch
 
 private sealed interface GroupTimelineEntry {
     val key: String
@@ -351,8 +354,32 @@ fun GroupChatScreen(
         if (uri != null) viewModel.sendFilesToGroup(group, listOf(uri), isFolder = true)
     }
 
-    LaunchedEffect(timeline.size) {
-        if (timeline.isNotEmpty()) listState.animateScrollToItem(timeline.size - 1)
+    val coroutineScope = rememberCoroutineScope()
+    val isNearBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount <= 1 || lastVisible >= info.totalItemsCount - 2
+        }
+    }
+    val lastEntry = timeline.lastOrNull()
+    val lastEntryIsOutgoing = when (lastEntry) {
+        is GroupTimelineEntry.TextEntry -> lastEntry.msg.sentCount >= 0
+        is GroupTimelineEntry.TransferEntry -> lastEntry.transfer.direction == "outgoing"
+        null -> false
+    }
+    val lastTransferStatus = (lastEntry as? GroupTimelineEntry.TransferEntry)?.transfer?.status
+
+    LaunchedEffect(group.id, timeline.isNotEmpty()) {
+        if (timeline.isNotEmpty()) {
+            listState.scrollToItem(timeline.lastIndex, Int.MAX_VALUE / 2)
+        }
+    }
+
+    LaunchedEffect(timeline.size, lastEntry?.key, lastTransferStatus) {
+        if (timeline.isNotEmpty() && (lastEntryIsOutgoing || isNearBottom)) {
+            listState.animateScrollToItem(timeline.lastIndex, Int.MAX_VALUE / 2)
+        }
     }
 
     val cs = MaterialTheme.colorScheme
@@ -481,12 +508,17 @@ fun GroupChatScreen(
                         }
                     }
                 } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                     ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                         items(timeline, key = { it.key }) { entry ->
                             val isIncomingEntry = when (entry) {
                                 is GroupTimelineEntry.TextEntry -> entry.msg.sentCount < 0
@@ -666,11 +698,21 @@ fun GroupChatScreen(
                                                 } else if (tr.status in listOf("failed", "rejected", "cancelled")) {
                                                     Spacer(Modifier.height(4.dp))
                                                     Text(tr.errorMessage.ifBlank { tr.status }, color = KoyDanger, fontSize = 11.sp)
-                                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                                        TextButton(onClick = { viewModel.retryTransfer(tr.transferId) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
-                                                            Icon(Icons.Default.Refresh, contentDescription = null, tint = cardFg, modifier = Modifier.size(14.dp))
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                                                    ) {
+                                                        if (tr.direction == "outgoing") {
+                                                            TextButton(onClick = { viewModel.retryTransfer(tr.transferId) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                                                                Icon(Icons.Default.Refresh, contentDescription = null, tint = cardFg, modifier = Modifier.size(14.dp))
+                                                                Spacer(Modifier.width(3.dp))
+                                                                Text("Retry", color = cardFg, fontSize = 11.sp)
+                                                            }
+                                                        }
+                                                        TextButton(onClick = { viewModel.deleteTransfer(tr.transferId) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                                                            Icon(Icons.Default.Delete, contentDescription = null, tint = KoyDanger, modifier = Modifier.size(14.dp))
                                                             Spacer(Modifier.width(3.dp))
-                                                            Text("Retry", color = cardFg, fontSize = 11.sp)
+                                                            Text("Delete", color = KoyDanger, fontSize = 11.sp)
                                                         }
                                                     }
                                                 }
@@ -680,28 +722,55 @@ fun GroupChatScreen(
                                 }
                             }
                         }
+                        }
+                        if (!isNearBottom && timeline.isNotEmpty()) {
+                            SmallFloatingActionButton(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        listState.animateScrollToItem(timeline.lastIndex, Int.MAX_VALUE / 2)
+                                    }
+                                },
+                                shape = CircleShape,
+                                containerColor = cs.surfaceContainerHigh,
+                                contentColor = cs.onSurface,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 14.dp, bottom = 12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Jump to latest",
+                                )
+                            }
+                        }
                     }
                 }
 
-                // Floating pill bottom composer bar
+                // Minimal Telegram-style composer: Paperclip | Text Input | Voice / Send
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    IconButton(onClick = { showAttachmentSheet = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.AttachFile, contentDescription = "Attach", tint = cs.onSurfaceVariant)
+                    }
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(28.dp))
                             .background(cs.surfaceContainerHigh)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { galleryPicker.launch(arrayOf("image/*", "video/*")) }, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Default.Image, contentDescription = "Photos & Videos", tint = cs.onSurfaceVariant)
-                        }
-                        Box(modifier = Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
-                            if (text.isEmpty()) Text("Send to group...", color = cs.onSurfaceVariant, fontSize = 15.sp)
+                        Box(modifier = Modifier.weight(1f).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+                            if (text.isEmpty()) {
+                                Text(
+                                    if (isRecordingVoice) "Recording voice..." else "Send to group...",
+                                    color = if (isRecordingVoice) KoyDanger else cs.onSurfaceVariant,
+                                    fontSize = 15.sp,
+                                )
+                            }
                             BasicTextField(
                                 state = textFieldState,
                                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
@@ -711,12 +780,6 @@ fun GroupChatScreen(
                                     .fillMaxWidth()
                                     .contentReceiver(receiveContentListener),
                             )
-                        }
-                        IconButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = "Folder", tint = cs.onSurfaceVariant, modifier = Modifier.size(21.dp))
-                        }
-                        IconButton(onClick = { showAttachmentSheet = true }, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Default.AttachFile, contentDescription = "File", tint = cs.onSurfaceVariant, modifier = Modifier.size(22.dp))
                         }
                     }
                     Box(
@@ -792,6 +855,8 @@ fun GroupChatScreen(
         AttachmentBottomSheet(
             onDismiss = { showAttachmentSheet = false },
             onSendUris = { uris -> viewModel.sendFilesToGroup(group, uris, isFolder = false) },
+            onSendFolderUri = { uri -> viewModel.sendFilesToGroup(group, listOf(uri), isFolder = true) },
+            onSendText = { body -> viewModel.sendTextToGroup(group, body) },
             onPickFiles = { filePicker.launch(arrayOf("*/*")) },
             onPickFolder = { folderPicker.launch(null) },
             onPickAudio = { filePicker.launch(arrayOf("audio/*")) },

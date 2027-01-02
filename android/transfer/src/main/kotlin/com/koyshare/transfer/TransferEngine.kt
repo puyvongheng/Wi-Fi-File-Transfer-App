@@ -2003,6 +2003,39 @@ class TransferEngine(
     private fun scanUris(uris: List<Uri>, folderTree: Boolean): List<OutgoingSourceItem> {
         val out = mutableListOf<OutgoingSourceItem>()
         var idx = 0
+
+        fun walkLocalDir(dir: File, prefix: String) {
+            val children = dir.listFiles()?.sortedBy { it.name.lowercase() } ?: return
+            for (child in children) {
+                if (child.isDirectory) {
+                    walkLocalDir(child, "$prefix/${child.name}")
+                } else if (child.isFile && child.canRead()) {
+                    val rel = PathSanitizer.sanitizeRelativePath("$prefix/${child.name}")
+                    out.add(
+                        OutgoingSourceItem(
+                            index = idx++,
+                            uri = Uri.fromFile(child),
+                            relativePath = rel,
+                            size = child.length(),
+                            mtimeMs = child.lastModified(),
+                            mimeType = "application/octet-stream",
+                        ),
+                    )
+                }
+            }
+        }
+
+        if (folderTree && uris.size == 1 && uris.first().scheme == "file") {
+            val dir = File(uris.first().path ?: return emptyList())
+            if (dir.isDirectory) {
+                walkLocalDir(dir, dir.name.ifBlank { "folder" })
+            } else if (dir.isFile && dir.canRead()) {
+                val rel = PathSanitizer.sanitizeRelativePath(dir.name.ifBlank { "file_0" })
+                out.add(OutgoingSourceItem(idx++, Uri.fromFile(dir), rel, dir.length(), dir.lastModified(), "application/octet-stream"))
+            }
+            return out
+        }
+
         if (folderTree && uris.size == 1) {
             val tree = DocumentFile.fromTreeUri(appContext, uris.first()) ?: return emptyList()
             val rootName = tree.name ?: "folder"
@@ -2031,6 +2064,16 @@ class TransferEngine(
         }
 
         uris.forEach { uri ->
+            if (uri.scheme == "file") {
+                val f = File(uri.path ?: return@forEach)
+                if (f.isDirectory) {
+                    walkLocalDir(f, f.name.ifBlank { "folder" })
+                } else if (f.isFile && f.canRead()) {
+                    val rel = PathSanitizer.sanitizeRelativePath(f.name.ifBlank { "file_$idx" })
+                    out.add(OutgoingSourceItem(idx++, uri, rel, f.length(), f.lastModified(), "application/octet-stream"))
+                }
+                return@forEach
+            }
             val (name, size) = queryDisplayNameAndSize(uri)
             val rel = PathSanitizer.sanitizeRelativePath(name.ifBlank { "file_$idx" })
             val mime = appContext.contentResolver.getType(uri) ?: "application/octet-stream"

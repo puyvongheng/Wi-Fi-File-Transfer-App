@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.provider.ContactsContract
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.Settings
@@ -56,6 +57,20 @@ data class DeviceMediaItem(
     val dateAddedSec: Long,
 )
 
+data class DeviceContactItem(
+    val id: String,
+    val name: String,
+    val phone: String,
+)
+
+data class LocalStorageEntry(
+    val file: File,
+    val name: String,
+    val isDirectory: Boolean,
+    val sizeBytes: Long,
+    val childCount: Int,
+)
+
 /**
  * Helpers for image/PDF thumbnail generation, file opening via FileProvider, and timestamps.
  */
@@ -68,7 +83,16 @@ object MediaHelper {
     private const val OPEN_CACHE_MAX_BYTES = 300L * 1024L * 1024L
     private const val STREAM_BUFFER_BYTES = 64 * 1024
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val thumbCache = LruCache<String, Bitmap>(32)
+    private val thumbCache = object : LruCache<String, Bitmap>(20 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
+    private val timeFormatTl = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("h:mm a", Locale.US)
+    }
+    private val dateChipFormatTl = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("MMMM d", Locale.US)
+    }
     private val videoDurationCache = ConcurrentHashMap<String, Long>()
 
     fun extensionOf(name: String): String =
@@ -139,12 +163,12 @@ object MediaHelper {
 
     fun formatTime(epochMs: Long): String {
         if (epochMs <= 0L) return ""
-        return SimpleDateFormat("h:mm a", Locale.US).format(Date(epochMs))
+        return timeFormatTl.get()?.format(Date(epochMs)).orEmpty()
     }
 
     fun formatDateChip(epochMs: Long): String {
         if (epochMs <= 0L) return ""
-        return SimpleDateFormat("MMMM d", Locale.US).format(Date(epochMs))
+        return dateChipFormatTl.get()?.format(Date(epochMs)).orEmpty()
     }
 
     fun guessMimeType(name: String): String {
@@ -909,5 +933,76 @@ object MediaHelper {
 
         items.sortByDescending { it.dateAddedSec }
         items.take(limit)
+    }
+
+    suspend fun loadDeviceContacts(context: Context): List<DeviceContactItem> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<DeviceContactItem>()
+        val seen = HashSet<String>()
+        try {
+            val projection = arrayOf(
+                ContactsContract.CommonDataKinds.Phone._ID,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+            )
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                null,
+                null,
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC",
+            )?.use { c ->
+                val idIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone._ID)
+                val nameIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (c.moveToNext()) {
+                    val id = if (idIdx >= 0) c.getString(idIdx).orEmpty() else ""
+                    val name = if (nameIdx >= 0) c.getString(nameIdx)?.trim().orEmpty() else ""
+                    val phone = if (numIdx >= 0) c.getString(numIdx)?.trim().orEmpty() else ""
+                    if (phone.isEmpty()) continue
+                    val digits = phone.filter { it.isDigit() || it == '+' }
+                    val key = "${name.lowercase(Locale.US)}|$digits"
+                    if (seen.add(key)) {
+                        out.add(DeviceContactItem(id = id.ifBlank { key }, name = name.ifBlank { phone }, phone = phone))
+                    }
+                }
+            }
+        } catch (_: SecurityException) {
+        } catch (_: Exception) {
+        }
+        out.sortBy { it.name.lowercase(Locale.US) }
+        out
+    }
+
+    suspend fun listLocalStorageEntries(
+        dir: File,
+        foldersOnly: Boolean = false,
+    ): List<LocalStorageEntry> = withContext(Dispatchers.IO) {
+        try {
+            val raw = dir.listFiles() ?: return@withContext emptyList()
+            raw.asSequence()
+                .filter { !it.name.startsWith(".") && (it.isDirectory || (!foldersOnly && it.isFile)) }
+                .map { f ->
+                    val count = if (f.isDirectory) {
+                        try {
+                            f.listFiles()?.count { !it.name.startsWith(".") } ?: 0
+                        } catch (_: Exception) {
+                            0
+                        }
+                    } else {
+                        0
+                    }
+                    LocalStorageEntry(
+                        file = f,
+                        name = f.name,
+                        isDirectory = f.isDirectory,
+                        sizeBytes = if (f.isFile) f.length() else 0L,
+                        childCount = count,
+                    )
+                }
+                .sortedWith(compareByDescending<LocalStorageEntry> { it.isDirectory }.thenBy { it.name.lowercase(Locale.US) })
+                .toList()
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 }

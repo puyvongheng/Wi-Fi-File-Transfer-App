@@ -134,6 +134,21 @@ def test_windows_ui_headless_smoke(tmp_path: Path) -> None:
         window.conversation_view.update_message_status("ui-msg-status-1", "seen")
         assert "Seen" in lbl.text()
 
+        # Verify smart auto-scroll stick-to-bottom + jump-to-bottom button
+        cv = window.conversation_view
+        assert cv._stick_to_bottom is True
+        sb = cv._scroll.verticalScrollBar()
+        sb.setRange(0, 500)
+        cv._on_scroll_value_changed(100)
+        assert cv._stick_to_bottom is False
+        assert cv._btn_jump_bottom.isHidden() is False
+        cv._scroll_to_bottom(force=True)
+        assert cv._stick_to_bottom is True
+        assert cv._btn_jump_bottom.isHidden() is True
+        assert sb.value() == sb.maximum()
+        sb.setRange(0, 720)
+        assert sb.value() == 720
+
         # Verify DeviceInfoPanel last_seen & transfer_id metadata + DeviceProfileDialog
         from windows.ui.widgets.device_info_panel import DeviceProfileDialog
 

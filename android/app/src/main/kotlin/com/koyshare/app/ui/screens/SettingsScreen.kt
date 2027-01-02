@@ -361,16 +361,53 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(strings.languageLabel, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        FilterChip(
-                            selected = language == "en",
-                            onClick = { onLanguageChange("en") },
-                            label = { Text("English") },
-                        )
-                        FilterChip(
-                            selected = language == "km",
-                            onClick = { onLanguageChange("km") },
-                            label = { Text("ភាសាខ្មែរ") },
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.languageLabel, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (language == "km") "ភាសាខ្មែរ (Khmer)" else "English",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                "EN",
+                                fontSize = 12.sp,
+                                fontWeight = if (language == "en") FontWeight.Bold else FontWeight.Normal,
+                                color = if (language == "en") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Switch(
+                                checked = language == "km",
+                                onCheckedChange = { onLanguageChange(if (it) "km" else "en") },
+                            )
+                            Text(
+                                "ខ្មែរ",
+                                fontSize = 12.sp,
+                                fontWeight = if (language == "km") FontWeight.Bold else FontWeight.Normal,
+                                color = if (language == "km") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.themeSystem, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "${strings.themeLabel} • Auto",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = themeMode == "system",
+                            onCheckedChange = { onThemeChange(if (it) "system" else "dark") },
                         )
                     }
 
@@ -379,14 +416,25 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(strings.themeLabel, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        listOf("dark" to strings.themeDark, "light" to strings.themeLight, "system" to strings.themeSystem).forEach { (mode, lbl) ->
-                            FilterChip(
-                                selected = themeMode == mode,
-                                onClick = { onThemeChange(mode) },
-                                label = { Text(lbl) },
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (themeMode == "light") strings.themeLight else strings.themeDark,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = when (themeMode) {
+                                    "system" -> strings.themeSystem
+                                    "light" -> strings.themeLight
+                                    else -> strings.themeDark
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        Switch(
+                            checked = themeMode == "dark",
+                            onCheckedChange = { onThemeChange(if (it) "dark" else "light") },
+                        )
                     }
                 }
             }

@@ -539,13 +539,13 @@ class MainWindow(QMainWindow):
             )
 
     def _on_message_received(self, msg: Message) -> None:
-        if self.conversation_view.current_device_id() == msg.device_id and msg.message_type == "text":
+        if self.conversation_view.current_device_id() == msg.device_id and msg.message_type in ("text", "call"):
             self.conversation_view.append_text_message(msg)
-            if msg.direction == "incoming":
+            if msg.direction == "incoming" and msg.message_type == "text":
                 self.controller.mark_chat_seen(msg.device_id)
         elif msg.direction == "incoming":
             self.controller.increment_unread(msg.device_id)
-        self._refresh_devices()
+        self._schedule_refresh_devices()
 
     def _on_message_updated(self, msg: Message) -> None:
         if self.conversation_view.current_device_id() == msg.device_id:
@@ -568,7 +568,8 @@ class MainWindow(QMainWindow):
         self._refresh_sidebar_summaries()
 
     def _on_transfer_updated(self, tr: Transfer) -> None:
-        self.history_view.update_transfer(tr)
+        if self.stack.currentIndex() == 1:
+            self.history_view.update_transfer(tr)
         cur = self.conversation_view.current_device_id()
         if cur == ALL_DEVICES_ID:
             if tr.group_id:
@@ -597,7 +598,7 @@ class MainWindow(QMainWindow):
                     )
         elif tr.direction == "incoming" and tr.status == "completed":
             self.controller.increment_unread(tr.source_device)
-            self._refresh_devices()
+            self._schedule_refresh_devices()
 
     def _on_notification_added(self, note) -> None:
         self.sidebar.set_unread_notifications(self.controller.notifications.unread_count())

@@ -71,6 +71,11 @@ data class AppStrings(
     val attachCamera: String,
     val allowGalleryAccess: String,
     val openSystemGallery: String,
+    val attachContact: String,
+    val allowContactsAccess: String,
+    val allowAllFilesAccess: String,
+    val sendFolder: String,
+    val searchContacts: String,
 )
 
 private val EN_STRINGS = AppStrings(
@@ -141,6 +146,11 @@ private val EN_STRINGS = AppStrings(
     attachCamera = "Camera",
     allowGalleryAccess = "Allow Gallery Access",
     openSystemGallery = "Browse System Gallery",
+    attachContact = "Contact",
+    allowContactsAccess = "Allow Contacts Access",
+    allowAllFilesAccess = "Allow In-App Folder Access",
+    sendFolder = "Send Folder",
+    searchContacts = "Search contacts...",
 )
 
 private val KM_STRINGS = AppStrings(
@@ -211,6 +221,11 @@ private val KM_STRINGS = AppStrings(
     attachCamera = "កាមេរ៉ា",
     allowGalleryAccess = "អនុញ្ញាតមើលរូបភាព",
     openSystemGallery = "ជ្រើសពីវិចិត្រសាល",
+    attachContact = "ទំនាក់ទំនង",
+    allowContactsAccess = "អនុញ្ញាតមើលទំនាក់ទំនង",
+    allowAllFilesAccess = "អនុញ្ញាតមើលថតឯកសារក្នុង App",
+    sendFolder = "ផ្ញើថត",
+    searchContacts = "ស្វែងរកទំនាក់ទំនង...",
 )
 
 fun stringsForLanguage(code: String): AppStrings =

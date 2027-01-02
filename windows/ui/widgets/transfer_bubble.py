@@ -399,7 +399,8 @@ class TransferBubbleWidget(QFrame):
         self._btn_resume = QPushButton("▶ Resume")
         self._btn_cancel = QPushButton("✕ Stop")
         self._btn_retry = QPushButton("▶ Resume / Retry")
-        for b in (self._btn_pause, self._btn_resume, self._btn_cancel, self._btn_retry):
+        self._btn_delete = QPushButton("🗑 Delete")
+        for b in (self._btn_pause, self._btn_resume, self._btn_cancel, self._btn_retry, self._btn_delete):
             b.setStyleSheet("padding: 4px 10px; font-size: 11px; border-radius: 7px;")
             btn_row.addWidget(b)
         btn_row.addStretch()
@@ -409,6 +410,7 @@ class TransferBubbleWidget(QFrame):
         self._btn_resume.clicked.connect(lambda: self.resume_clicked.emit(self.transfer_id))
         self._btn_cancel.clicked.connect(lambda: self.cancel_clicked.emit(self.transfer_id))
         self._btn_retry.clicked.connect(lambda: self.retry_clicked.emit(self.transfer_id))
+        self._btn_delete.clicked.connect(lambda: self.delete_clicked.emit(self.transfer_id))
 
         self._can_open = False
         self._open_action_label = "Open File"
@@ -698,11 +700,15 @@ class TransferBubbleWidget(QFrame):
         self._wave_widget.setVisible(self._is_voice)
         self._name_label.setVisible(not self._is_voice)
 
+        is_deletable_failed = transfer.status in ("failed", "cancelled", "rejected")
         self._btn_pause.setVisible(is_active)
         self._btn_resume.setVisible(is_paused)
         self._btn_cancel.setVisible(is_cancelable)
         self._btn_retry.setVisible(is_retryable)
-        self._btn_container.setVisible(is_active or is_paused or is_cancelable or is_retryable)
+        self._btn_delete.setVisible(is_deletable_failed)
+        self._btn_container.setVisible(
+            is_active or is_paused or is_cancelable or is_retryable or is_deletable_failed
+        )
 
         self._open_action_label = "Browse Folder" if is_folder_or_multi else "Open File"
         self._can_open = is_openable
