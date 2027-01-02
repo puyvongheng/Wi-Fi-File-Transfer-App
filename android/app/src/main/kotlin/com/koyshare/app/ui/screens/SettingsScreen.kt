@@ -527,32 +527,42 @@ fun SettingsScreen(
         // Online / WAN & Video Calls Section
         ModernSettingsSection(title = strings.secNetworkCalls, icon = Icons.Default.Public, tint = KoyIndigo) {
             Text(strings.networkMode, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("local" to strings.networkLocal, "online" to strings.networkOnline).forEach { (key, label) ->
-                    FilterChip(
-                        selected = networkMode == key,
+            val netOptions = listOf(
+                "local" to strings.networkLocal,
+                "online" to strings.networkOnline,
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                netOptions.forEachIndexed { index, (key, label) ->
+                    SegmentedButton(
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = netOptions.size,
+                        ),
                         onClick = { onNetworkModeChange(key) },
-                        label = { Text(label) },
+                        selected = networkMode == key,
+                        label = { Text(label, maxLines = 1, fontSize = 12.sp) },
                     )
                 }
             }
 
             Text(strings.videoCallQuality, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    "auto" to strings.qualityAuto,
-                    "720p30" to "720p@30",
-                    "480p20" to "480p@20",
-                    "360p12" to "360p@12",
-                    "audio_only" to strings.audioOnly,
-                ).forEach { (key, label) ->
-                    FilterChip(
-                        selected = callQualityMode == key,
+            val qualityOptions = listOf(
+                "auto" to strings.qualityAuto,
+                "720p30" to "720p",
+                "480p20" to "480p",
+                "360p12" to "360p",
+                "audio_only" to if (strings.langCode == "km") "សំឡេង" else "Audio",
+            )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                qualityOptions.forEachIndexed { index, (key, label) ->
+                    SegmentedButton(
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = qualityOptions.size,
+                        ),
                         onClick = { onCallQualityChange(key) },
-                        label = { Text(label) },
+                        selected = callQualityMode == key,
+                        label = { Text(label, maxLines = 1, fontSize = 11.sp) },
                     )
                 }
             }

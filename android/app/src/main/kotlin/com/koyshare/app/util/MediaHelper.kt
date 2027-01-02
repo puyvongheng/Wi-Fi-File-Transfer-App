@@ -63,6 +63,16 @@ data class DeviceContactItem(
     val phone: String,
 )
 
+data class InstalledAppItem(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val apkPath: String,
+    val sizeBytes: Long,
+    val icon: Bitmap?,
+    val isStandaloneApk: Boolean,
+)
+
 data class LocalStorageEntry(
     val file: File,
     val name: String,
@@ -1004,5 +1014,101 @@ object MediaHelper {
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    suspend fun loadInstalledAppsAndApks(context: Context): List<InstalledAppItem> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val out = mutableListOf<InstalledAppItem>()
+        val seenPaths = HashSet<String>()
+
+        // 1. Standalone APK files in Download & Download/KOY SHARE
+        try {
+            val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val dirs = listOf(dl, File(dl, "KOY SHARE"))
+            for (d in dirs) {
+                val files = d.listFiles() ?: continue
+                for (f in files) {
+                    if (f.isFile && f.name.endsWith(".apk", ignoreCase = true) && seenPaths.add(f.absolutePath)) {
+                        val icon = try {
+                            val pi = pm.getPackageArchiveInfo(f.absolutePath, 0)
+                            val ai = pi?.applicationInfo?.apply {
+                                sourceDir = f.absolutePath
+                                publicSourceDir = f.absolutePath
+                            }
+                            ai?.loadIcon(pm)?.let { dr ->
+                                val sz = 96
+                                val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                                val c = Canvas(bmp)
+                                dr.setBounds(0, 0, sz, sz)
+                                dr.draw(c)
+                                bmp
+                            }
+                        } catch (_: Exception) {
+                            null
+                        }
+                        out.add(
+                            InstalledAppItem(
+                                id = "apk:${f.absolutePath}",
+                                label = f.name,
+                                subtitle = "APK • ${d.name}",
+                                apkPath = f.absolutePath,
+                                sizeBytes = f.length(),
+                                icon = icon,
+                                isStandaloneApk = true,
+                            ),
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        // 2. Installed launcher apps
+        try {
+            val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            val resolved = pm.queryIntentActivities(mainIntent, 0)
+            for (ri in resolved) {
+                val ai = ri.activityInfo?.applicationInfo ?: continue
+                val apkPath = ai.sourceDir ?: continue
+                if (!seenPaths.add(apkPath)) continue
+                val f = File(apkPath)
+                if (!f.isFile) continue
+                val label = try {
+                    ri.loadLabel(pm).toString().ifBlank { ai.packageName }
+                } catch (_: Exception) {
+                    ai.packageName
+                }
+                val iconBmp = try {
+                    val dr = ri.loadIcon(pm)
+                    val sz = 96
+                    val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                    val c = Canvas(bmp)
+                    dr.setBounds(0, 0, sz, sz)
+                    dr.draw(c)
+                    bmp
+                } catch (_: Exception) {
+                    null
+                }
+                out.add(
+                    InstalledAppItem(
+                        id = "app:${ai.packageName}",
+                        label = label,
+                        subtitle = ai.packageName,
+                        apkPath = apkPath,
+                        sizeBytes = f.length(),
+                        icon = iconBmp,
+                        isStandaloneApk = false,
+                    ),
+                )
+            }
+        } catch (_: Exception) {
+        }
+
+        out.sortedWith(
+            compareByDescending<InstalledAppItem> { it.isStandaloneApk }
+                .thenBy { it.label.lowercase(Locale.US) },
+        )
     }
 }

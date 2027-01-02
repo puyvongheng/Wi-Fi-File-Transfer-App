@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
@@ -95,6 +96,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.koyshare.app.ui.theme.KoyBlue
 import com.koyshare.app.util.DeviceContactItem
 import com.koyshare.app.util.DeviceMediaItem
+import com.koyshare.app.util.InstalledAppItem
 import com.koyshare.app.util.LocalStorageEntry
 import com.koyshare.app.util.MediaHelper
 import com.koyshare.app.util.appStrings
@@ -184,6 +186,12 @@ fun AttachmentBottomSheet(
     var contacts by remember { mutableStateOf<List<DeviceContactItem>>(emptyList()) }
     var contactQuery by remember { mutableStateOf("") }
     var selectedContacts by remember { mutableStateOf<List<DeviceContactItem>>(emptyList()) }
+
+    // Apps / APK state
+    var installedApps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
+    var appsLoading by remember { mutableStateOf(false) }
+    var appQuery by remember { mutableStateOf("") }
+    var selectedAppUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -301,11 +309,28 @@ fun AttachmentBottomSheet(
         }
     }
 
+    LaunchedEffect(activeTab, permTick) {
+        if (activeTab == "apk") {
+            appsLoading = true
+            installedApps = MediaHelper.loadInstalledAppsAndApks(context)
+            appsLoading = false
+        }
+    }
+
     val selectionCount = when (activeTab) {
         "gallery" -> selectedMediaUris.size
         "file" -> selectedFileUris.size
         "contact" -> selectedContacts.size
+        "apk" -> selectedAppUris.size
         else -> 0
+    }
+
+    val filteredApps = remember(installedApps, appQuery) {
+        val q = appQuery.trim()
+        if (q.isEmpty()) installedApps
+        else installedApps.filter {
+            it.label.contains(q, ignoreCase = true) || it.subtitle.contains(q, ignoreCase = true)
+        }
     }
 
     val quickFolders = remember(storageRoot) {
@@ -345,6 +370,133 @@ fun AttachmentBottomSheet(
                     .fillMaxWidth(),
             ) {
                 when (activeTab) {
+                    "apk" -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            OutlinedTextField(
+                                value = appQuery,
+                                onValueChange = { appQuery = it },
+                                placeholder = {
+                                    Text(
+                                        if (s.langCode == "km") "ស្វែងរកកម្មវិធី ឬ APK..." else "Search apps or APKs...",
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                            when {
+                                appsLoading -> Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        if (s.langCode == "km") "កំពុងទាញយកកម្មវិធី..." else "Loading apps & APKs...",
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                                filteredApps.isEmpty() -> Box(
+                                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        if (s.langCode == "km") "រកមិនឃើញកម្មវិធី ឬ APK ទេ" else "No apps or APKs found.",
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                                else -> LazyColumn(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    items(filteredApps, key = { it.id }) { app ->
+                                        val uri = remember(app.apkPath) { Uri.fromFile(File(app.apkPath)) }
+                                        val isSelected = selectedAppUris.contains(uri)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (isSelected) cs.primary.copy(alpha = 0.12f) else Color.Transparent)
+                                                .clickable {
+                                                    selectedAppUris = if (isSelected) {
+                                                        selectedAppUris - uri
+                                                    } else {
+                                                        selectedAppUris + uri
+                                                    }
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            if (app.icon != null) {
+                                                Image(
+                                                    bitmap = app.icon.asImageBitmap(),
+                                                    contentDescription = app.label,
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .clip(RoundedCornerShape(10.dp)),
+                                                )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(cs.primaryContainer),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Android,
+                                                        contentDescription = null,
+                                                        tint = cs.onPrimaryContainer,
+                                                        modifier = Modifier.size(22.dp),
+                                                    )
+                                                }
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = app.label,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 14.sp,
+                                                    color = cs.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = "${FormatUtils.formatBytes(app.sizeBytes)} • ${app.subtitle}",
+                                                    fontSize = 11.sp,
+                                                    color = cs.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (isSelected) KoyBlue else Color.Transparent)
+                                                    .border(
+                                                        2.dp,
+                                                        if (isSelected) KoyBlue else cs.outline,
+                                                        CircleShape,
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (isSelected) {
+                                                    Icon(
+                                                        Icons.Default.Check,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(15.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     "gallery" -> {
                         when {
                             !hasMediaPerm -> PermissionPromptCard(
@@ -824,6 +976,7 @@ fun AttachmentBottomSheet(
                                     "gallery" -> selectedMediaUris = emptyList()
                                     "file" -> selectedFileUris = emptyList()
                                     "contact" -> selectedContacts = emptyList()
+                                    "apk" -> selectedAppUris = emptyList()
                                 }
                             },
                         ) {
@@ -834,6 +987,7 @@ fun AttachmentBottomSheet(
                                 when (activeTab) {
                                     "gallery" -> onSendUris(selectedMediaUris)
                                     "file" -> onSendUris(selectedFileUris)
+                                    "apk" -> onSendUris(selectedAppUris)
                                     "contact" -> {
                                         val body = selectedContacts.joinToString("\n\n") { c ->
                                             "👤 ${c.name}\n📞 ${c.phone}"
@@ -898,6 +1052,13 @@ fun AttachmentBottomSheet(
                                 label = s.attachFolder,
                                 selected = activeTab == "folder",
                                 onClick = { activeTab = "folder" },
+                                modifier = Modifier.weight(1f),
+                            )
+                            AttachBarItem(
+                                icon = Icons.Default.Android,
+                                label = s.attachApk,
+                                selected = activeTab == "apk",
+                                onClick = { activeTab = "apk" },
                                 modifier = Modifier.weight(1f),
                             )
                             AttachBarItem(
