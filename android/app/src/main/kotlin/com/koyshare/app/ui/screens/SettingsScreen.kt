@@ -634,7 +634,7 @@ fun SettingsScreen(
         val peakSpeed = remember(completedTransfers) {
             completedTransfers.maxOfOrNull { it.speed } ?: 0.0
         }
-        ModernSettingsSection(title = "Transfer Statistics", icon = Icons.Default.BarChart, tint = KoyOnline) {
+        ModernSettingsSection(title = strings.secTransferStats, icon = Icons.Default.BarChart, tint = KoyOnline) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatMiniTile("Completed", "${completedTransfers.size}", Modifier.weight(1f))
                 StatMiniTile("Total Sent", FormatUtils.formatBytes(sentBytes), Modifier.weight(1f))

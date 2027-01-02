@@ -105,8 +105,12 @@ class MainWindow(QMainWindow):
         self.controller = controller
         self.setWindowTitle("KOY SHARE")
         self.resize(1240, 780)
-        self.setMinimumSize(920, 600)
+        self.setMinimumSize(380, 520)
         self.setAcceptDrops(True)
+        self._compact_mode = False
+        self._medium_mode = False
+        self._mobile_showing_sidebar = False
+        self._user_info_visible = True
 
         logo_pm = create_app_logo_pixmap(64)
         self.setWindowIcon(QIcon(logo_pm))
@@ -238,9 +242,8 @@ class MainWindow(QMainWindow):
         self.conversation_view.profile_clicked.connect(self._open_device_profile)
         self.conversation_view.voice_record_toggled.connect(self._on_voice_record_toggled)
         self.conversation_view.edit_group_clicked.connect(self._open_group_editor)
-        self.conversation_view.toggle_info_clicked.connect(
-            lambda: self.info_panel.setVisible(not self.info_panel.isVisible())
-        )
+        self.conversation_view.toggle_info_clicked.connect(self._toggle_info_or_profile)
+        self.conversation_view.back_clicked.connect(self._show_mobile_sidebar)
         self.conversation_view.pause_transfer.connect(self.controller.runtime.pause_transfer)
         self.conversation_view.resume_transfer.connect(self.controller.runtime.resume_transfer)
         self.conversation_view.cancel_transfer.connect(self.controller.runtime.cancel_transfer)
@@ -265,9 +268,11 @@ class MainWindow(QMainWindow):
         self.history_view.retry_transfer.connect(self.controller.runtime.retry_transfer)
         self.history_view.open_file.connect(self._open_transfer_file)
         self.history_view.open_folder.connect(self._open_transfer_folder)
+        self.history_view.back_clicked.connect(self._show_mobile_sidebar)
 
         # Notifications
         self.notification_view.clear_clicked.connect(self._on_clear_notifications)
+        self.notification_view.back_clicked.connect(self._show_mobile_sidebar)
 
         # Info panel
         self.info_panel.trust_changed.connect(self.controller.set_trust)
@@ -285,6 +290,7 @@ class MainWindow(QMainWindow):
         self.settings_view.cover_changed.connect(self._on_self_cover_changed)
         self.settings_view.connect_remote_requested.connect(self.controller.connect_remote_peer)
         self.settings_view.remove_remote_requested.connect(self.controller.remove_remote_peer)
+        self.settings_view.back_clicked.connect(self._show_mobile_sidebar)
 
         # Controller -> UI
         self.controller.devices_changed.connect(self._schedule_refresh_devices)
@@ -319,28 +325,85 @@ class MainWindow(QMainWindow):
         if not scanning:
             self._schedule_refresh_devices()
 
+    def _show_mobile_sidebar(self) -> None:
+        if self._compact_mode:
+            self._mobile_showing_sidebar = True
+            self._update_responsive_layout()
+
+    def _toggle_info_or_profile(self) -> None:
+        if self._compact_mode or self._medium_mode:
+            cur = self.conversation_view.current_device_id()
+            if cur and cur != ALL_DEVICES_ID and not cur.startswith(GROUP_ID_PREFIX):
+                self._open_device_profile(cur)
+            return
+        self._user_info_visible = not self._user_info_visible
+        self.info_panel.setVisible(self._user_info_visible)
+
+    def _update_responsive_layout(self) -> None:
+        w = self.width()
+        if w < 720:
+            self._compact_mode = True
+            self._medium_mode = False
+            self.sidebar.set_compact_mode(True)
+            self.conversation_view.set_compact_mode(True)
+            self.history_view.set_compact_mode(True)
+            self.notification_view.set_compact_mode(True)
+            self.settings_view.set_compact_mode(True)
+            self.info_panel.setVisible(False)
+            self.sidebar.setVisible(self._mobile_showing_sidebar)
+            self.stack.setVisible(not self._mobile_showing_sidebar)
+        elif w < 1020:
+            self._compact_mode = False
+            self._medium_mode = True
+            self._mobile_showing_sidebar = False
+            self.sidebar.set_compact_mode(False)
+            self.conversation_view.set_compact_mode(False)
+            self.history_view.set_compact_mode(False)
+            self.notification_view.set_compact_mode(False)
+            self.settings_view.set_compact_mode(False)
+            self.sidebar.setVisible(True)
+            self.stack.setVisible(True)
+            self.info_panel.setVisible(False)
+        else:
+            self._compact_mode = False
+            self._medium_mode = False
+            self._mobile_showing_sidebar = False
+            self.sidebar.set_compact_mode(False)
+            self.conversation_view.set_compact_mode(False)
+            self.history_view.set_compact_mode(False)
+            self.notification_view.set_compact_mode(False)
+            self.settings_view.set_compact_mode(False)
+            self.sidebar.setVisible(True)
+            self.stack.setVisible(True)
+            self.info_panel.setVisible(self.stack.currentIndex() == 0 and self._user_info_visible)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._update_responsive_layout()
+
     def _on_nav_selected(self, page: str) -> None:
         if page == "chat":
             self.stack.setCurrentIndex(0)
-            self.info_panel.setVisible(True)
         elif page == "history":
             self.history_view.set_transfers(self.controller.list_transfers())
             self.stack.setCurrentIndex(1)
-            self.info_panel.setVisible(False)
         elif page == "notifications":
             self.controller.notifications.mark_all_read()
             self.sidebar.set_unread_notifications(0)
             self.notification_view.set_notifications(self.controller.notifications.items)
             self.stack.setCurrentIndex(2)
-            self.info_panel.setVisible(False)
         elif page == "settings":
             self.settings_view.set_transfer_stats(self.controller.get_transfer_stats())
             self.stack.setCurrentIndex(3)
-            self.info_panel.setVisible(False)
+        if self._compact_mode:
+            self._mobile_showing_sidebar = False
+        self._update_responsive_layout()
 
     def _on_device_selected(self, device_id: str) -> None:
         self.stack.setCurrentIndex(0)
-        self.info_panel.setVisible(True)
+        if self._compact_mode:
+            self._mobile_showing_sidebar = False
+        self._update_responsive_layout()
         if device_id == ALL_DEVICES_ID:
             self.conversation_view.set_all_devices_mode(len(self.controller.list_online_devices()))
             all_transfers = self.controller.list_transfers()

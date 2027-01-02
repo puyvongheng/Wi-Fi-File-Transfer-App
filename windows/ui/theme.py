@@ -58,26 +58,26 @@ DARK_PALETTE = ThemePalette(
 
 LIGHT_PALETTE = ThemePalette(
     name="light",
-    window_bg="#F2F4F7",
+    window_bg="#F4F7FB",
     sidebar_bg="#FFFFFF",
-    chat_bg="#E8EFF5",
+    chat_bg="#F4F7FB",
     panel_bg="#FFFFFF",
-    surface_alt="#F4F6F9",
-    hover_bg="#F1F4F8",
-    selected_bg="#40A7E3",
+    surface_alt="#F1F5F9",
+    hover_bg="#E8EFF7",
+    selected_bg="#0284C7",
     border="#E2E8F0",
-    text_primary="#111827",
-    text_secondary="#4B5563",
-    text_muted="#6B7280",
-    accent="#2481CC",
-    accent_hover="#1D6FB0",
-    accent_soft="#DCEEFB",
-    bubble_out="#EFFDDE",
+    text_primary="#0F172A",
+    text_secondary="#475569",
+    text_muted="#64748B",
+    accent="#0284C7",
+    accent_hover="#0369A1",
+    accent_soft="#D6EEFF",
+    bubble_out="#2563EB",
     bubble_in="#FFFFFF",
-    online="#22C55E",
+    online="#16A34A",
     warning="#D97706",
     danger="#DC2626",
-    input_bg="#F3F5F7",
+    input_bg="#F8FAFC",
 )
 
 
@@ -97,6 +97,11 @@ def resolve_palette(mode: str) -> ThemePalette:
 
 
 def build_stylesheet(p: ThemePalette) -> str:
+    primary_grad = (
+        "qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2563EB,stop:1 #38BDF8)"
+        if p.name == "dark"
+        else "qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0284C7,stop:1 #2563EB)"
+    )
     return f"""
     QWidget {{
         font-family: "Segoe UI", "Inter", system-ui, sans-serif;
@@ -128,7 +133,7 @@ def build_stylesheet(p: ThemePalette) -> str:
     QLineEdit, QTextEdit, QComboBox, QSpinBox {{
         background-color: {p.input_bg};
         border: 1px solid {p.border};
-        border-radius: 12px;
+        border-radius: 18px;
         padding: 8px 14px;
         color: {p.text_primary};
         selection-background-color: {p.accent};
@@ -139,7 +144,7 @@ def build_stylesheet(p: ThemePalette) -> str:
     QPushButton {{
         background-color: {p.surface_alt};
         border: 1px solid {p.border};
-        border-radius: 11px;
+        border-radius: 12px;
         padding: 7px 14px;
         color: {p.text_primary};
         font-weight: 600;
@@ -152,7 +157,7 @@ def build_stylesheet(p: ThemePalette) -> str:
         background-color: {p.selected_bg};
     }}
     QPushButton#PrimaryButton {{
-        background-color: {p.accent};
+        background: {primary_grad};
         border: none;
         color: #FFFFFF;
         font-weight: 600;
@@ -230,26 +235,45 @@ def build_stylesheet(p: ThemePalette) -> str:
     QFrame#Card {{
         background-color: {p.surface_alt};
         border: 1px solid {p.border};
-        border-radius: 12px;
+        border-radius: 16px;
     }}
     QFrame#TransferCard {{
         background-color: {p.surface_alt};
         border: 1px solid {p.border};
-        border-radius: 14px;
+        border-radius: 16px;
     }}
     QFrame#CallPill {{
         background-color: {p.surface_alt};
         border: 1px solid {p.border};
-        border-radius: 12px;
+        border-radius: 14px;
     }}
     QFrame#BubbleOut {{
         background-color: {p.bubble_out};
-        border-radius: 14px;
+        border-radius: 16px;
+        border-bottom-right-radius: 4px;
+    }}
+    QFrame#BubbleOut QLabel {{
+        color: #FFFFFF;
     }}
     QFrame#BubbleIn {{
         background-color: {p.bubble_in};
         border: 1px solid {p.border};
-        border-radius: 14px;
+        border-radius: 16px;
+        border-bottom-left-radius: 4px;
+    }}
+    QMenu {{
+        background-color: {p.sidebar_bg};
+        border: 1px solid {p.border};
+        border-radius: 12px;
+        padding: 6px;
+        color: {p.text_primary};
+    }}
+    QMenu::item {{
+        padding: 8px 16px;
+        border-radius: 8px;
+    }}
+    QMenu::item:selected {{
+        background-color: {p.hover_bg};
     }}
     QLabel#Muted {{
         color: {p.text_muted};

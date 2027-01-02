@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 import tempfile
 
@@ -217,6 +217,18 @@ class _DropOverlayWidget(QWidget):
         painter.drawText(sub_rect, Qt.AlignmentFlag.AlignCenter, self._subtitle)
 
 
+def _format_date_divider(ts_ms: int) -> str:
+    if not ts_ms or ts_ms <= 0:
+        return ""
+    msg_date = datetime.fromtimestamp(ts_ms / 1000.0).date()
+    today = datetime.now().date()
+    if msg_date == today:
+        return "Today"
+    if msg_date == today - timedelta(days=1):
+        return "Yesterday"
+    return msg_date.strftime("%b %d, %Y")
+
+
 class ConversationView(QWidget):
     """Displays conversation with one device, a saved Group, or All Devices broadcast channel."""
 
@@ -228,6 +240,7 @@ class ConversationView(QWidget):
     voice_record_toggled = Signal(str)  # device_id (or group:<id>)
     edit_group_clicked = Signal(str)  # group_id
     toggle_info_clicked = Signal()
+    back_clicked = Signal()
     pause_transfer = Signal(str)
     resume_transfer = Signal(str)
     cancel_transfer = Signal(str)
@@ -248,6 +261,8 @@ class ConversationView(QWidget):
         self.setObjectName("ChatPane")
         self.setAcceptDrops(True)
         self._device_id: str = ALL_DEVICES_ID
+        self._compact_mode: bool = False
+        self._current_online: bool = False
         self._bubbles: dict[str, TransferBubbleWidget] = {}
         self._msg_status_labels: dict[str, QLabel] = {}
         self._items_provider = None
@@ -272,8 +287,15 @@ class ConversationView(QWidget):
         header.setObjectName("HeaderBar")
         header.setFixedHeight(64)
         hl = QHBoxLayout(header)
-        hl.setContentsMargins(16, 8, 16, 8)
-        hl.setSpacing(12)
+        hl.setContentsMargins(12, 8, 12, 8)
+        hl.setSpacing(8)
+
+        self._btn_back = QPushButton("←")
+        self._btn_back.setFixedSize(36, 36)
+        self._btn_back.setToolTip("Back to devices")
+        self._btn_back.setVisible(False)
+        self._btn_back.clicked.connect(self.back_clicked.emit)
+        hl.addWidget(self._btn_back)
 
         self._profile_btn = QWidget()
         self._profile_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -298,14 +320,14 @@ class ConversationView(QWidget):
 
         hl.addWidget(self._profile_btn, 1)
 
-        btn_files = QPushButton("Send Files")
-        btn_files.setObjectName("PrimaryButton")
-        btn_files.clicked.connect(self._pick_files)
-        hl.addWidget(btn_files)
+        self._btn_send_files = QPushButton("Send Files")
+        self._btn_send_files.setObjectName("PrimaryButton")
+        self._btn_send_files.clicked.connect(self._pick_files)
+        hl.addWidget(self._btn_send_files)
 
-        btn_folder = QPushButton("Send Folder")
-        btn_folder.clicked.connect(self._pick_folder)
-        hl.addWidget(btn_folder)
+        self._btn_send_folder = QPushButton("Send Folder")
+        self._btn_send_folder.clicked.connect(self._pick_folder)
+        hl.addWidget(self._btn_send_folder)
 
         self._btn_call_audio = QPushButton("Call")
         self._btn_call_video = QPushButton("Video")
@@ -327,9 +349,15 @@ class ConversationView(QWidget):
         self._btn_search.clicked.connect(self._toggle_search_bar)
         hl.addWidget(self._btn_search)
 
-        btn_info = QPushButton("Info")
-        btn_info.clicked.connect(self.toggle_info_clicked.emit)
-        hl.addWidget(btn_info)
+        self._btn_info = QPushButton("Info")
+        self._btn_info.clicked.connect(self.toggle_info_clicked.emit)
+        hl.addWidget(self._btn_info)
+
+        self._btn_more = QPushButton("⋮")
+        self._btn_more.setFixedSize(36, 36)
+        self._btn_more.setToolTip("More actions")
+        self._btn_more.clicked.connect(self._show_header_menu)
+        hl.addWidget(self._btn_more)
         root.addWidget(header)
 
         # Collapsible real-time in-chat search bar
@@ -457,6 +485,10 @@ class ConversationView(QWidget):
             w = self._msg_layout.itemAt(i).widget()
             if w is None:
                 continue
+            is_divider = bool(w.property("is_date_divider"))
+            if is_divider:
+                w.setVisible(not q)
+                continue
             search_text = str(w.property("search_text") or "")
             if not q:
                 w.setVisible(True)
@@ -471,12 +503,75 @@ class ConversationView(QWidget):
         else:
             self._search_count_lbl.setText("")
 
+    def set_compact_mode(self, compact: bool) -> None:
+        self._compact_mode = compact
+        self._btn_back.setVisible(compact)
+        self._btn_paste.setText("📋" if compact else "Paste")
+        self._btn_paste.setFixedWidth(36 if compact else 0)
+        if not compact:
+            self._btn_paste.setMinimumWidth(0)
+            self._btn_paste.setMaximumWidth(16777215)
+        self._sync_header_buttons()
+
+    def _sync_header_buttons(self) -> None:
+        is_all = self._device_id == ALL_DEVICES_ID
+        is_group = self._device_id.startswith(GROUP_ID_PREFIX)
+        desktop = not self._compact_mode
+        self._btn_send_files.setVisible(desktop)
+        self._btn_send_folder.setVisible(desktop)
+        self._btn_search.setVisible(desktop)
+        self._btn_info.setVisible(desktop)
+        self._btn_edit_group.setVisible(desktop and is_group)
+        show_calls = desktop and (not is_all)
+        for b in (self._btn_call_audio, self._btn_call_video, self._btn_call_screen):
+            b.setVisible(show_calls)
+            b.setEnabled(self._current_online)
+
+    def _show_header_menu(self) -> None:
+        menu = QMenu(self)
+        act_search = menu.addAction("Close Search" if self._search_bar.isVisible() else "Search Chat")
+        act_files = menu.addAction("Send Files...")
+        act_folder = menu.addAction("Send Folder...")
+        is_all = self._device_id == ALL_DEVICES_ID
+        is_group = self._device_id.startswith(GROUP_ID_PREFIX)
+        act_audio = act_video = act_screen = act_edit_grp = None
+        if not is_all:
+            menu.addSeparator()
+            act_audio = menu.addAction("Voice Call")
+            act_audio.setEnabled(self._current_online)
+            act_video = menu.addAction("Video Call")
+            act_video.setEnabled(self._current_online)
+            act_screen = menu.addAction("Share Screen")
+            act_screen.setEnabled(self._current_online)
+        if is_group:
+            act_edit_grp = menu.addAction("Edit Group")
+        menu.addSeparator()
+        act_info = menu.addAction("Device Info / Profile")
+        chosen = menu.exec(self._btn_more.mapToGlobal(QPoint(0, self._btn_more.height())))
+        if chosen is None:
+            return
+        if chosen == act_search:
+            self._toggle_search_bar()
+        elif chosen == act_files:
+            self._pick_files()
+        elif chosen == act_folder:
+            self._pick_folder()
+        elif chosen == act_audio:
+            self.call_requested.emit(self._device_id, "audio")
+        elif chosen == act_video:
+            self.call_requested.emit(self._device_id, "video")
+        elif chosen == act_screen:
+            self.call_requested.emit(self._device_id, "screen")
+        elif chosen == act_edit_grp:
+            self._emit_edit_group()
+        elif chosen == act_info:
+            self.toggle_info_clicked.emit()
+
     def set_all_devices_mode(self, online_count: int) -> None:
         self._close_search_bar()
         self._device_id = ALL_DEVICES_ID
-        self._btn_edit_group.setVisible(False)
-        for b in (self._btn_call_audio, self._btn_call_video, self._btn_call_screen):
-            b.setVisible(False)
+        self._current_online = online_count > 0
+        self._sync_header_buttons()
         self._avatar.setPixmap(create_device_avatar("All Devices", "desktop", 40, online=online_count > 0))
         self._title.setText("All Devices")
         self._subtitle.setText(f"{online_count} online device(s) • Broadcast files & folders")
@@ -492,10 +587,8 @@ class ConversationView(QWidget):
         self._close_search_bar()
         self._device_id = f"{GROUP_ID_PREFIX}{group.id}"
         online_cnt = sum(1 for m in members if m.connection_status == "online")
-        self._btn_edit_group.setVisible(True)
-        for b in (self._btn_call_audio, self._btn_call_video, self._btn_call_screen):
-            b.setVisible(True)
-            b.setEnabled(online_cnt > 0)
+        self._current_online = online_cnt > 0
+        self._sync_header_buttons()
         self._avatar.setPixmap(create_device_avatar(group.name, "desktop", 40, online=online_cnt > 0))
         self._title.setText(group.name)
         names = ", ".join(m.device_name for m in members[:4])
@@ -515,11 +608,9 @@ class ConversationView(QWidget):
         if self._device_id != device.id:
             self._close_search_bar()
         self._device_id = device.id
-        self._btn_edit_group.setVisible(False)
         online = device.connection_status == "online"
-        for b in (self._btn_call_audio, self._btn_call_video, self._btn_call_screen):
-            b.setVisible(True)
-            b.setEnabled(online)
+        self._current_online = online
+        self._sync_header_buttons()
         self._avatar.setPixmap(
             create_device_avatar(device.device_name, device.device_type, 40, online=online, avatar_path=avatar_path)
         )
@@ -588,7 +679,12 @@ class ConversationView(QWidget):
             return
 
         if messages:
+            last_date = ""
             for msg in messages:
+                d_label = _format_date_divider(msg.created_at)
+                if d_label and d_label != last_date:
+                    self._insert_date_divider(d_label)
+                    last_date = d_label
                 if msg.message_type == "transfer" and msg.transfer_id in transfers_map:
                     self._insert_transfer_bubble(transfers_map[msg.transfer_id])
                 elif msg.message_type == "call":
@@ -596,7 +692,12 @@ class ConversationView(QWidget):
                 else:
                     self._insert_text_bubble(msg)
         else:
+            last_date = ""
             for tr in sorted(transfers_map.values(), key=lambda t: t.created_at):
+                d_label = _format_date_divider(tr.created_at)
+                if d_label and d_label != last_date:
+                    self._insert_date_divider(d_label)
+                    last_date = d_label
                 self._insert_transfer_bubble(tr)
 
         self._scroll_to_bottom()
@@ -630,7 +731,12 @@ class ConversationView(QWidget):
             self._msg_layout.insertWidget(0, hint)
             return
 
-        for _, kind, obj in timeline:
+        last_date = ""
+        for ts_val, kind, obj in timeline:
+            d_label = _format_date_divider(ts_val)
+            if d_label and d_label != last_date:
+                self._insert_date_divider(d_label)
+                last_date = d_label
             if kind == "text" and isinstance(obj, GroupMessage):
                 if obj.sent_count < 0:
                     fake_msg = Message(
@@ -723,6 +829,22 @@ class ConversationView(QWidget):
         else:
             self._insert_text_bubble(msg)
         self._scroll_to_bottom()
+
+    def _insert_date_divider(self, label: str) -> None:
+        wrap = QWidget()
+        wrap.setProperty("search_text", "")
+        wrap.setProperty("is_date_divider", True)
+        hl = QHBoxLayout(wrap)
+        hl.setContentsMargins(0, 6, 0, 2)
+        pill = QLabel(label)
+        pill.setStyleSheet(
+            "background: rgba(148, 163, 184, 0.18); color: #94A3B8; "
+            "border-radius: 10px; padding: 3px 12px; font-size: 11px; font-weight: 600;"
+        )
+        hl.addStretch()
+        hl.addWidget(pill)
+        hl.addStretch()
+        self._msg_layout.insertWidget(self._msg_layout.count() - 1, wrap)
 
     def _insert_call_pill(self, msg: Message) -> None:
         wrap = QWidget()

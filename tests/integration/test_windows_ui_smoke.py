@@ -208,6 +208,41 @@ def test_windows_ui_headless_smoke(tmp_path: Path) -> None:
         window.conversation_view._input.clear()
         app.clipboard().clear()
 
+        # Verify real-time history search, file-type filter, and chat date divider helper
+        from windows.ui.widgets.conversation_view import _format_date_divider
+
+        assert _format_date_divider(now_ms()) == "Today"
+        window.history_view.set_transfers([tr, completed_tr])
+        window.history_view._search.setText("archive")
+        assert len(window.history_view._bubbles) == 1
+        assert "ui-tr-done-1" in window.history_view._bubbles
+        window.history_view._search.clear()
+        window.history_view._type_filter.setCurrentText("Docs")
+        assert len(window.history_view._bubbles) == 2
+        window.history_view._type_filter.setCurrentText("Photos")
+        assert len(window.history_view._bubbles) == 0
+        window.history_view._type_filter.setCurrentText("All Types")
+
+        # Verify responsive mobile-like compact layout & desktop restoration
+        window.resize(420, 680)
+        window._update_responsive_layout()
+        assert window._compact_mode is True
+        assert window.info_panel.isHidden() is True
+        assert window.conversation_view._btn_back.isHidden() is False
+        assert window.conversation_view._btn_more.isHidden() is False
+        window._show_mobile_sidebar()
+        assert window.sidebar.isHidden() is False
+        assert window.stack.isHidden() is True
+        window._on_device_selected(dev.id)
+        assert window.sidebar.isHidden() is True
+        assert window.stack.isHidden() is False
+        window.resize(1240, 780)
+        window._update_responsive_layout()
+        assert window._compact_mode is False
+        assert window.sidebar.isHidden() is False
+        assert window.stack.isHidden() is False
+        assert window.info_panel.isHidden() is False
+
         # Exercise all pages & theme toggle
         window._on_nav_selected("history")
         window._on_nav_selected("notifications")

@@ -52,6 +52,15 @@ data class AppStrings(
     val allowBatteryBtn: String,
     val deviceProfile: String,
     val noReceivedFiles: String,
+    val searchFiles: String,
+    val secTransferStats: String,
+    val filterAll: String,
+    val filterFolders: String,
+    val filterPhotos: String,
+    val filterVideos: String,
+    val filterAudio: String,
+    val filterApks: String,
+    val filterDocs: String,
 )
 
 private val EN_STRINGS = AppStrings(
@@ -103,6 +112,15 @@ private val EN_STRINGS = AppStrings(
     allowBatteryBtn = "Allow Background Battery (HONOR / Vivo / Android)",
     deviceProfile = "Device Profile",
     noReceivedFiles = "No received files yet.",
+    searchFiles = "Search files...",
+    secTransferStats = "Transfer Statistics",
+    filterAll = "All",
+    filterFolders = "Folders",
+    filterPhotos = "Photos",
+    filterVideos = "Videos",
+    filterAudio = "Audio",
+    filterApks = "APKs",
+    filterDocs = "Docs",
 )
 
 private val KM_STRINGS = AppStrings(
@@ -154,6 +172,15 @@ private val KM_STRINGS = AppStrings(
     allowBatteryBtn = "អនុញ្ញាតថ្មផ្ទៃក្រោយ (HONOR / Vivo / Android)",
     deviceProfile = "ប្រវត្តិរូបឧបករណ៍",
     noReceivedFiles = "មិនទាន់មានឯកសារទទួលបានទេ។",
+    searchFiles = "ស្វែងរកឯកសារ...",
+    secTransferStats = "ស្ថិតិការផ្ញើ",
+    filterAll = "ទាំងអស់",
+    filterFolders = "ថតឯកសារ",
+    filterPhotos = "រូបភាព",
+    filterVideos = "វីដេអូ",
+    filterAudio = "សំឡេង",
+    filterApks = "កម្មវិធី APK",
+    filterDocs = "ឯកសារ",
 )
 
 fun stringsForLanguage(code: String): AppStrings =

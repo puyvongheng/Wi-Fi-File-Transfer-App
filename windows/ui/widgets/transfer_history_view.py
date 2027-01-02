@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -14,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from windows.database.models import Transfer
+from windows.ui.media_preview import APK_EXTS, AUDIO_EXTS, IMAGE_EXTS, VIDEO_EXTS
 from windows.ui.widgets.transfer_bubble import TransferBubbleWidget
 
 
@@ -25,6 +29,7 @@ class TransferHistoryView(QWidget):
     retry_transfer = Signal(str)
     open_file = Signal(str)
     open_folder = Signal(str)
+    back_clicked = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -40,10 +45,26 @@ class TransferHistoryView(QWidget):
         header.setObjectName("HeaderBar")
         header.setFixedHeight(64)
         hl = QHBoxLayout(header)
-        hl.setContentsMargins(18, 8, 18, 8)
+        hl.setContentsMargins(14, 8, 14, 8)
+        self._btn_back = QPushButton("←")
+        self._btn_back.setFixedSize(36, 36)
+        self._btn_back.setVisible(False)
+        self._btn_back.clicked.connect(self.back_clicked.emit)
+        hl.addWidget(self._btn_back)
         title = QLabel("Transfer History")
         title.setObjectName("Title")
         hl.addWidget(title, 1)
+
+        self._search = QLineEdit()
+        self._search.setPlaceholderText("Search files...")
+        self._search.setMaximumWidth(220)
+        self._search.textChanged.connect(self._render)
+        hl.addWidget(self._search)
+
+        self._type_filter = QComboBox()
+        self._type_filter.addItems(["All Types", "Folders", "Photos", "Videos", "Audio", "APKs", "Docs"])
+        self._type_filter.currentIndexChanged.connect(self._render)
+        hl.addWidget(self._type_filter)
 
         self._filter = QComboBox()
         self._filter.addItems(["All", "Active", "Completed", "Failed / Cancelled"])
@@ -64,6 +85,12 @@ class TransferHistoryView(QWidget):
         self._list_layout.addStretch()
         self._scroll.setWidget(container)
         root.addWidget(self._scroll, 1)
+
+    def set_compact_mode(self, compact: bool) -> None:
+        self._btn_back.setVisible(compact)
+        self._type_filter.setVisible(not compact)
+        self._filter.setVisible(not compact)
+        self._search.setMaximumWidth(140 if compact else 220)
 
     def set_transfers(self, transfers: list[Transfer]) -> None:
         self._transfers = transfers
@@ -90,6 +117,8 @@ class TransferHistoryView(QWidget):
                 w.deleteLater()
 
         mode = self._filter.currentText()
+        type_mode = self._type_filter.currentText()
+        query = self._search.text().strip().lower()
         filtered = []
         for t in self._transfers:
             if mode == "Active" and t.status not in ("queued", "connecting", "awaiting_approval", "transferring", "paused", "verifying"):
@@ -98,6 +127,24 @@ class TransferHistoryView(QWidget):
                 continue
             if mode == "Failed / Cancelled" and t.status not in ("failed", "cancelled", "rejected"):
                 continue
+            if query and query not in (t.file_name or "").lower():
+                continue
+            if type_mode != "All Types":
+                ext = Path(t.file_name or "").suffix.lower()
+                if type_mode == "Folders" and not t.is_folder:
+                    continue
+                if type_mode == "Photos" and (t.is_folder or ext not in IMAGE_EXTS):
+                    continue
+                if type_mode == "Videos" and (t.is_folder or ext not in VIDEO_EXTS):
+                    continue
+                if type_mode == "Audio" and (t.is_folder or ext not in AUDIO_EXTS):
+                    continue
+                if type_mode == "APKs" and (t.is_folder or ext not in APK_EXTS):
+                    continue
+                if type_mode == "Docs" and (
+                    t.is_folder or ext in IMAGE_EXTS or ext in VIDEO_EXTS or ext in AUDIO_EXTS or ext in APK_EXTS
+                ):
+                    continue
             filtered.append(t)
 
         if not filtered:

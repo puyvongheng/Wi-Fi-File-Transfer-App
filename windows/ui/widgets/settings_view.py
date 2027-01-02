@@ -42,6 +42,7 @@ class SettingsView(QWidget):
     cover_changed = Signal(str)  # image file path, or "" to clear
     connect_remote_requested = Signal(str, int)  # host, port
     remove_remote_requested = Signal(str, int)  # host, port
+    back_clicked = Signal()
 
     def __init__(
         self,
@@ -65,7 +66,12 @@ class SettingsView(QWidget):
         header.setObjectName("HeaderBar")
         header.setFixedHeight(64)
         hl = QHBoxLayout(header)
-        hl.setContentsMargins(18, 8, 18, 8)
+        hl.setContentsMargins(14, 8, 14, 8)
+        self._btn_back = QPushButton("←")
+        self._btn_back.setFixedSize(36, 36)
+        self._btn_back.setVisible(False)
+        self._btn_back.clicked.connect(self.back_clicked.emit)
+        hl.addWidget(self._btn_back)
         title = QLabel("Settings")
         title.setObjectName("Title")
         hl.addWidget(title, 1)
@@ -386,6 +392,9 @@ class SettingsView(QWidget):
         root.addWidget(scroll, 1)
         self.set_avatar_path(self._avatar_path)
         self.set_cover_path(self._cover_path)
+
+    def set_compact_mode(self, compact: bool) -> None:
+        self._btn_back.setVisible(compact)
 
     def set_avatar_path(self, avatar_path) -> None:
         self._avatar_path = avatar_path

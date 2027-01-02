@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,23 +19,31 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +95,8 @@ fun FilesScreen(
 ) {
     val context = LocalContext.current
     val strings = appStrings()
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("all") }
     val activeTransfers = remember(transfers) {
         transfers.filter { it.status in setOf("queued", "connecting", "awaiting_approval", "transferring", "paused", "failed") }
     }
@@ -156,6 +167,31 @@ fun FilesScreen(
         result
     }
 
+    val filteredEntries = remember(entries, searchQuery, selectedCategory) {
+        val q = searchQuery.trim().lowercase()
+        entries.filter { entry ->
+            val name = when (entry) {
+                is ReceivedEntry.FolderTransfer -> entry.displayTitle
+                is ReceivedEntry.SingleFile -> entry.fileName
+            }
+            val matchesSearch = q.isEmpty() || name.lowercase().contains(q)
+            val matchesCategory = when (selectedCategory) {
+                "folders" -> entry is ReceivedEntry.FolderTransfer
+                "photos" -> entry is ReceivedEntry.SingleFile && MediaHelper.isImageFile(entry.fileName)
+                "videos" -> entry is ReceivedEntry.SingleFile && MediaHelper.isVideoFile(entry.fileName)
+                "audio" -> entry is ReceivedEntry.SingleFile && MediaHelper.isAudioFile(entry.fileName)
+                "apks" -> entry is ReceivedEntry.SingleFile && MediaHelper.isApkFile(entry.fileName)
+                "docs" -> entry is ReceivedEntry.SingleFile &&
+                    !MediaHelper.isImageFile(entry.fileName) &&
+                    !MediaHelper.isVideoFile(entry.fileName) &&
+                    !MediaHelper.isAudioFile(entry.fileName) &&
+                    !MediaHelper.isApkFile(entry.fileName)
+                else -> true
+            }
+            matchesSearch && matchesCategory
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -170,19 +206,62 @@ fun FilesScreen(
             }
             if (isCustomFolder) {
                 TextButton(onClick = onResetFolder, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                    Text("Reset", fontSize = 12.sp)
+                    Text(strings.reset, fontSize = 12.sp)
                 }
             }
             OutlinedButton(onClick = onChangeFolder, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-                Text("Change Folder", fontSize = 12.sp)
+                Text(strings.changeFolder, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(10.dp))
 
-        if (entries.isEmpty() && activeTransfers.isEmpty()) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text(strings.searchFiles) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = strings.close)
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
+
+        val filterOptions = listOf(
+            "all" to strings.filterAll,
+            "folders" to strings.filterFolders,
+            "photos" to strings.filterPhotos,
+            "videos" to strings.filterVideos,
+            "audio" to strings.filterAudio,
+            "apks" to strings.filterApks,
+            "docs" to strings.filterDocs,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            filterOptions.forEach { (key, label) ->
+                FilterChip(
+                    selected = selectedCategory == key,
+                    onClick = { selectedCategory = key },
+                    label = { Text(label) },
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        if (filteredEntries.isEmpty() && activeTransfers.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    "No received files yet.\nIncoming files save to $downloadLocation.",
+                    "${strings.noReceivedFiles}\n$downloadLocation",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -191,7 +270,7 @@ fun FilesScreen(
                 if (activeTransfers.isNotEmpty()) {
                     item(key = "hdr_active_transfers") {
                         Text(
-                            "ACTIVE TRANSFERS",
+                            strings.activeTransfers,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = KoyBlue,
@@ -248,10 +327,10 @@ fun FilesScreen(
                             }
                         }
                     }
-                    if (entries.isNotEmpty()) {
+                    if (filteredEntries.isNotEmpty()) {
                         item(key = "hdr_received_files") {
                             Text(
-                                "RECEIVED FILES",
+                                strings.receivedFiles.uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -260,7 +339,7 @@ fun FilesScreen(
                         }
                     }
                 }
-                items(entries, key = { it.key }) { entry ->
+                items(filteredEntries, key = { it.key }) { entry ->
                     when (entry) {
                         is ReceivedEntry.FolderTransfer -> {
                             Card(

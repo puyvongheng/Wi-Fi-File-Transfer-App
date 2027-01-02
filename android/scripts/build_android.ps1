@@ -38,6 +38,10 @@ try {
         $KeystoreProps = Join-Path $AndroidRoot "keystore.properties"
         $LocalKeystore = Join-Path $AndroidRoot "local-release.keystore"
         if ((Test-Path $KeystoreProps) -and (Test-Path $LocalKeystore)) {
+            $rawBytes = [System.IO.File]::ReadAllBytes($KeystoreProps)
+            if ($rawBytes.Length -ge 3 -and $rawBytes[0] -eq 0xEF -and $rawBytes[1] -eq 0xBB -and $rawBytes[2] -eq 0xBF) {
+                [System.IO.File]::WriteAllBytes($KeystoreProps, $rawBytes[3..($rawBytes.Length - 1)])
+            }
             Write-Host "Reusing persistent local release keystore (in-place APK updates enabled)"
         } else {
             $env:KOY_KEYSTORE_PATH = $LocalKeystore
@@ -57,12 +61,13 @@ try {
                 -dname "CN=KOY SHARE, O=KOY SHARE, C=US"
             if ($LASTEXITCODE -ne 0) { throw "keytool failed!" }
             $storeFileEscaped = $LocalKeystore.Replace("\", "/")
-            @(
+            $propsLines = @(
                 "storeFile=$storeFileEscaped"
                 "storePassword=$ephemeralPass"
                 "keyAlias=koyshare"
                 "keyPassword=$ephemeralPass"
-            ) | Set-Content -Path $KeystoreProps -Encoding UTF8
+            )
+            [System.IO.File]::WriteAllLines($KeystoreProps, $propsLines, [System.Text.UTF8Encoding]::new($false))
             Write-Host "Saved persistent keystore credentials to android/keystore.properties (gitignored)"
         }
     }

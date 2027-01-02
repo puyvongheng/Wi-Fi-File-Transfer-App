@@ -383,6 +383,14 @@ class SidebarWidget(QWidget):
         self._btn_settings.clicked.connect(lambda: self.nav_selected.emit("settings"))
         layout.addWidget(self._btn_settings)
 
+    def set_compact_mode(self, compact: bool) -> None:
+        if compact:
+            self.setMinimumWidth(0)
+            self.setMaximumWidth(16777215)
+        else:
+            self.setMinimumWidth(260)
+            self.setMaximumWidth(340)
+
     def set_scan_status(self, scanning: bool, status_text: str = "") -> None:
         self._btn_scan.setEnabled(not scanning)
         self._btn_scan.setText("Scanning..." if scanning else "Scan")

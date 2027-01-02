@@ -20,6 +20,7 @@ from windows.notifications.manager import AppNotification
 
 class NotificationCenterView(QWidget):
     clear_clicked = Signal()
+    back_clicked = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -33,6 +34,11 @@ class NotificationCenterView(QWidget):
         header.setFixedHeight(64)
         hl = QHBoxLayout(header)
         hl.setContentsMargins(18, 8, 18, 8)
+        self._btn_back = QPushButton("←")
+        self._btn_back.setFixedSize(36, 36)
+        self._btn_back.setVisible(False)
+        self._btn_back.clicked.connect(self.back_clicked.emit)
+        hl.addWidget(self._btn_back)
         title = QLabel("Notifications")
         title.setObjectName("Title")
         hl.addWidget(title, 1)
@@ -50,6 +56,9 @@ class NotificationCenterView(QWidget):
         self._layout.addStretch()
         scroll.setWidget(container)
         root.addWidget(scroll, 1)
+
+    def set_compact_mode(self, compact: bool) -> None:
+        self._btn_back.setVisible(compact)
 
     def set_notifications(self, notes: list[AppNotification]) -> None:
         while self._layout.count() > 1:

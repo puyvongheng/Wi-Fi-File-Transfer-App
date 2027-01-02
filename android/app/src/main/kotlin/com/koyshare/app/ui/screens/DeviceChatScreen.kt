@@ -40,7 +40,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,8 +52,10 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.automirrored.filled.ScreenShare
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
@@ -68,11 +70,13 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -144,7 +148,25 @@ import com.koyshare.database.TransferEntity
 import com.koyshare.database.TransferItemEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
+
+private fun formatDateDivider(tsMs: Long): String {
+    if (tsMs <= 0L) return ""
+    val nowCal = Calendar.getInstance()
+    val msgCal = Calendar.getInstance().apply { timeInMillis = tsMs }
+    val sameDay = nowCal.get(Calendar.YEAR) == msgCal.get(Calendar.YEAR) &&
+        nowCal.get(Calendar.DAY_OF_YEAR) == msgCal.get(Calendar.DAY_OF_YEAR)
+    if (sameDay) return "Today"
+    val yestCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+    val isYesterday = yestCal.get(Calendar.YEAR) == msgCal.get(Calendar.YEAR) &&
+        yestCal.get(Calendar.DAY_OF_YEAR) == msgCal.get(Calendar.DAY_OF_YEAR)
+    if (isYesterday) return "Yesterday"
+    return SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(tsMs))
+}
 
 private data class GalleryOpenRequest(val items: List<MediaGalleryItem>, val initialIndex: Int)
 
@@ -365,34 +387,11 @@ fun DeviceChatScreen(
                                     color = if (isPeerTyping) cs.primary else if (online) KoyOnline else cs.onSurfaceVariant,
                                     fontSize = 12.sp,
                                     fontWeight = if (isPeerTyping) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                    }
-
-                    IconButton(onClick = {
-                        searchOpen = !searchOpen
-                        if (!searchOpen) searchQuery = ""
-                    }) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search chat",
-                            tint = if (searchOpen) cs.primary else cs.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = { launchCall("audio") }, enabled = online) {
-                        Icon(
-                            imageVector = Icons.Default.Call,
-                            contentDescription = "Voice Call",
-                            tint = if (online) cs.primary else cs.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = { launchCall("video") }, enabled = online) {
-                        Icon(
-                            imageVector = Icons.Default.Videocam,
-                            contentDescription = "Video Call",
-                            tint = if (online) KoyCallGreen else cs.onSurfaceVariant,
-                        )
                     }
 
                     Box {
@@ -405,14 +404,59 @@ fun DeviceChatScreen(
                             containerColor = cs.surfaceContainer,
                         ) {
                             DropdownMenuItem(
-                                text = { Text("View Profile / Info", color = cs.onSurface) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = if (searchOpen) cs.primary else cs.onSurfaceVariant,
+                                    )
+                                },
+                                text = { Text(if (searchOpen) "Close Search" else "Search Chat", color = cs.onSurface) },
                                 onClick = {
                                     menuExpanded = false
-                                    showProfileDialog = true
+                                    searchOpen = !searchOpen
+                                    if (!searchOpen) searchQuery = ""
+                                },
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Call,
+                                        contentDescription = null,
+                                        tint = if (online) cs.primary else cs.onSurfaceVariant,
+                                    )
+                                },
+                                text = { Text("Voice Call", color = if (online) cs.onSurface else cs.onSurfaceVariant) },
+                                enabled = online,
+                                onClick = {
+                                    menuExpanded = false
+                                    launchCall("audio")
+                                },
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Videocam,
+                                        contentDescription = null,
+                                        tint = if (online) KoyCallGreen else cs.onSurfaceVariant,
+                                    )
+                                },
+                                text = { Text("Video Call", color = if (online) cs.onSurface else cs.onSurfaceVariant) },
+                                enabled = online,
+                                onClick = {
+                                    menuExpanded = false
+                                    launchCall("video")
                                 },
                             )
                             if (online) {
                                 DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ScreenShare,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                        )
+                                    },
                                     text = { Text("Share Screen", color = cs.onSurface) },
                                     onClick = {
                                         menuExpanded = false
@@ -421,6 +465,15 @@ fun DeviceChatScreen(
                                 )
                             }
                             DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = cs.onSurfaceVariant) },
+                                text = { Text("View Profile / Info", color = cs.onSurface) },
+                                onClick = {
+                                    menuExpanded = false
+                                    showProfileDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = cs.primary) },
                                 text = { Text(if (isTrusted) "Untrust Device" else "Trust Device", color = cs.onSurface) },
                                 onClick = {
                                     menuExpanded = false
@@ -428,6 +481,7 @@ fun DeviceChatScreen(
                                 },
                             )
                             DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Default.Block, contentDescription = null, tint = KoyDanger) },
                                 text = { Text("Block Device", color = KoyDanger) },
                                 onClick = {
                                     menuExpanded = false
@@ -496,7 +550,30 @@ fun DeviceChatScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(filteredMessages, key = { it.id }) { msg ->
+                itemsIndexed(filteredMessages, key = { _, it -> it.id }) { index, msg ->
+                    val dateLabel = formatDateDivider(msg.createdAt)
+                    val prevDateLabel = if (index > 0) formatDateDivider(filteredMessages[index - 1].createdAt) else ""
+                    if (searchQuery.isBlank() && dateLabel.isNotEmpty() && dateLabel != prevDateLabel) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = cs.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    text = dateLabel,
+                                    color = cs.onSurfaceVariant,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
                     val isOut = msg.direction == "outgoing"
                     val tr = if (msg.messageType == "transfer") transfersMap[msg.transferId] else null
 

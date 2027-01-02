@@ -73,6 +73,11 @@ async def test_live_call_audio_camera_screen_and_hangup(tmp_path: Path) -> None:
         assert any(ev == "call_audio" and p[1] == sample_pcm for ev, p in caller_events)
         assert any(ev == "call_ended" for ev, _ in callee_events)
     finally:
+        if caller_mgr.active_session is not None:
+            await caller_mgr.active_session.end("cleanup")
+        if callee_mgr.active_session is not None:
+            await callee_mgr.active_session.end("cleanup")
+        await asyncio.sleep(0.08)
         await caller.stop()
         await callee.stop()
 
@@ -100,6 +105,11 @@ async def test_call_rejected_cleanly(tmp_path: Path) -> None:
         assert res is None
         assert any("Declined" in r for r in ended_reasons)
     finally:
+        if caller_mgr.active_session is not None:
+            await caller_mgr.active_session.end("cleanup")
+        if callee_mgr.active_session is not None:
+            await callee_mgr.active_session.end("cleanup")
+        await asyncio.sleep(0.08)
         await caller.stop()
         await callee.stop()
 
